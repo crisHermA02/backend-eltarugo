@@ -7,6 +7,7 @@ const rutasUsuarios = require('./routes/usuario.routes');
 const rutasMedallas = require('./routes/medallas.routes');
 const rutasUserImg = require('./routes/usuarioImg.routes');
 const swaggerDocument = require('./config/swagger');
+const pedidoRoutes = require('./routes/pedido.routes');
 
 const aplicacion = express();
 aplicacion.use(cors());
@@ -15,6 +16,7 @@ aplicacion.use('/api/auth', rutasAuth);
 aplicacion.use('/api/usuarios', rutasUsuarios);
 aplicacion.use('/api/medallas', rutasMedallas);
 aplicacion.use('/api/user-img', rutasUserImg);
+aplicacion.use('/api/pedidos', pedidoRoutes);
 aplicacion.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 aplicacion.use((peticion, respuesta) => respuesta.status(404).json({ error: 'Ruta no encontrada' }));
 

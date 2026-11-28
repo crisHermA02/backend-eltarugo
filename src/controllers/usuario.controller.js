@@ -1,9 +1,13 @@
+const bcrypt = require('bcrypt');
+const crypto = require('crypto');
 const grupoConexiones = require('../config/db');
+
+const COLUMNAS_SEGURAS = 'id_user, email, nombre_user, rut_user, telefono_user, fecha_registro, id_rol';
 
 async function listarUsuarios(peticion, respuesta) {
     try {
         const consultaSql = `
-            SELECT id_user, email, nombre_user, rut_user, telefono_user, id_rol 
+            SELECT ${COLUMNAS_SEGURAS}
             FROM users 
             WHERE id_rol IN (1, 2, 3) 
             ORDER BY id_user ASC
@@ -25,7 +29,7 @@ const crearUsuario = async (req, res) => {
         const direccion_user = req.body.direccion_user || req.body.direccion;
 
         if (!nombre_user || !email || !rut_user) {
-            return res.status(400).json({ mensaje: 'Nombre, correo y RUT son obligatorios' });
+            return res.status(400).json({ error: 'Nombre, correo y RUT son obligatorios' });
         }
 
         const rolRecibido = req.body.id_rol || req.body.rol;
@@ -38,26 +42,23 @@ const crearUsuario = async (req, res) => {
                 const mapaRoles = {
                     'Administrador': 1,
                     'Cliente': 2,
-                    'Contratista': 3,
-                    'Estudiante': 4,
-                    'Docente': 5,
-                    'UTP': 6
+                    'Contratista': 3
                 };
                 id_rol = mapaRoles[rolRecibido] || 2;
             }
         }
-
-        const hashDefecto = process.env.HASH_DEFAULT;
+        const contrasenaTemporal = crypto.randomBytes(4).toString('hex');
+        const hashUnico = await bcrypt.hash(contrasenaTemporal, 10);
 
         const queryUser = `
             INSERT INTO users (email, nombre_user, hash_contrasena, rut_user, telefono_user, fecha_registro, id_rol) 
             VALUES ($1, $2, $3, $4, $5, CURRENT_DATE, $6) 
-            RETURNING *
+            RETURNING ${COLUMNAS_SEGURAS}
         `;
         const resultadoUser = await grupoConexiones.query(queryUser, [
-            email.trim(),
+            email.trim().toLowerCase(),
             nombre_user.trim(),
-            hashDefecto,
+            hashUnico,
             rut_user.trim(),
             telefono_user.trim(),
             id_rol
@@ -80,13 +81,14 @@ const crearUsuario = async (req, res) => {
 
         res.status(201).json({
             mensaje: 'Usuario creado exitosamente',
-            usuario: nuevoUsuario
+            usuario: nuevoUsuario,
+            contrasena_temporal: contrasenaTemporal
         });
     } catch (error) {
         console.error('Error al crear usuario:', error);
         if (error.code === '23505') {
             const campo = error.constraint?.includes('rut') ? 'RUT' : 'correo electrónico';
-            return res.status(400).json({ mensaje: `El ${campo} ya se encuentra registrado` });
+            return res.status(409).json({ error: `El ${campo} ya se encuentra registrado` });
         }
         res.status(500).json({ error: 'Error interno del servidor al crear usuario' });
     }
@@ -99,7 +101,9 @@ const modificarUsuario = async (req, res) => {
         const email = req.body.email || req.body.correo || null;
         const telefono_user = req.body.telefono_user || req.body.telefono || null;
         const direccion_user = req.body.direccion_user || req.body.direccion;
-        const rolRecibido = req.body.id_rol || req.body.rol;
+        const rolSolicitante = req.usuario?.id_rol || req.usuario?.rol;
+        const esAdministrador = (rolSolicitante === 1 || rolSolicitante === 'Administrador');
+        const rolRecibido = esAdministrador ? (req.body.id_rol || req.body.rol) : null;
         let id_rol = null;
 
         if (rolRecibido) {
@@ -109,10 +113,7 @@ const modificarUsuario = async (req, res) => {
                 const mapaRoles = {
                     'Administrador': 1,
                     'Cliente': 2,
-                    'Contratista': 3,
-                    'Estudiante': 4,
-                    'Docente': 5,
-                    'UTP': 6
+                    'Contratista': 3
                 };
                 id_rol = mapaRoles[rolRecibido] || null;
             }
@@ -126,17 +127,16 @@ const modificarUsuario = async (req, res) => {
                 telefono_user = COALESCE($3, telefono_user),
                 id_rol = COALESCE($4, id_rol)
             WHERE id_user = $5 
-            RETURNING *
+            RETURNING ${COLUMNAS_SEGURAS}
         `;
         const resultadoUser = await grupoConexiones.query(queryUser, [nombre_user, email, telefono_user, id_rol, id]);
 
         if (resultadoUser.rows.length === 0) {
-            return res.status(404).json({ mensaje: 'Usuario no encontrado' });
+            return res.status(404).json({ error: 'Usuario no encontrado' });
         }
 
         if (direccion_user && direccion_user.trim() !== '') {
             const partes = direccion_user.split(',').map(parte => parte.trim());
-            
             const alias = partes[0] || 'Principal';
             const numero_calle = partes[1] || '';
             const comuna = partes[2] || '';
