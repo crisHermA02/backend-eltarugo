@@ -36,7 +36,7 @@ async function iniciarSesion(peticion, respuesta) {
     }
 
     try {
-        const resultado = await grupoConexiones.query('SELECT * FROM users WHERE email = $1', [email]);
+        const resultado = await grupoConexiones.query('SELECT id_user, email, nombre_user, hash_contrasena, id_rol FROM users WHERE email = $1', [email]);
         
         if (resultado.rows.length === 0) {
             return respuesta.status(401).json({ error: 'Credenciales inválidas' });
@@ -71,4 +71,34 @@ async function iniciarSesion(peticion, respuesta) {
     }
 }
 
-module.exports = { registrarUsuario, iniciarSesion };
+async function obtenerPerfil(peticion, respuesta) {
+  try {
+    const idUser = peticion.usuario?.id_user;
+    if (!idUser) {
+      return respuesta.status(401).json({ error: 'Token inválido' });
+    }
+
+    const resultado = await grupoConexiones.query(
+      'SELECT id_user, email, nombre_user, rut_user, telefono_user, fecha_registro, id_rol FROM users WHERE id_user = $1',
+      [idUser]
+    );
+
+    if (resultado.rows.length === 0) {
+      return respuesta.status(404).json({ error: 'Usuario no encontrado' });
+    }
+
+    const u = resultado.rows[0];
+    respuesta.status(200).json({
+      usuario: {
+        ...u,
+        nombre: u.nombre_user,
+        rol: u.id_rol,
+      },
+    });
+  } catch (error) {
+    console.error('Error al obtener perfil:', error.message);
+    respuesta.status(500).json({ error: 'Error interno al verificar sesión' });
+  }
+}
+
+module.exports = { registrarUsuario, iniciarSesion, obtenerPerfil };
