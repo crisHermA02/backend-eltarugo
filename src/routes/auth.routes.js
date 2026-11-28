@@ -1,8 +1,10 @@
 const express = require('express');
-const enrutador = express.Router();
-const controladorAuth = require('../controllers/auth.controller');
+const router = express.Router();
+const { registrarUsuario, iniciarSesion, obtenerPerfil } = require('../controllers/auth.controller');
+const { verificarToken } = require('../middlewares/auth.middleware');
 
-enrutador.post('/registro', controladorAuth.registrarUsuario);
-enrutador.post('/login', controladorAuth.iniciarSesion);
+router.post('/registro', registrarUsuario);
+router.post('/login', iniciarSesion);
+router.get('/me', verificarToken, obtenerPerfil);
 
-module.exports = enrutador;
+module.exports = router;
