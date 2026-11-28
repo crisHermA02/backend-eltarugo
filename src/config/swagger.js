@@ -6,7 +6,7 @@ const swaggerDocument = {
     description: 'Endpoints de autenticación y gestión de usuarios',
   },
   servers: [
-    { url: 'http://44.218.174.107:3000/api', description: 'Servidor EC2' },
+    { url: process.env.URL_FRONTEND + '/api', description: 'Servidor EC2' },
     { url: 'http://localhost:3000/api', description: 'Local' },
   ],
   components: {
