@@ -1,0 +1,248 @@
+const grupoConexiones = require('../config/db');
+
+const ESTADOS_VALIDOS = ['En preparación', 'Enviado', 'Entregado', 'Cancelado'];
+
+async function crearPedido(req, res) {
+    const { items, direccion, tipo_documento = 'Boleta', metodo_pago = 'Transferencia' } = req.body;
+    const id_user = req.usuario.id_user;
+
+    if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: 'El pedido debe contener al menos un producto' });
+    }
+    if (!direccion || !direccion.trim()) {
+        return res.status(400).json({ error: 'La dirección de entrega es obligatoria' });
+    }
+
+    const cliente = await grupoConexiones.connect();
+
+    try {
+        await cliente.query('BEGIN');
+        const partesDir = direccion.split(',').map((p) => p.trim());
+        const resDireccion = await cliente.query(
+            `INSERT INTO direccion (id_user, alias, numero_calle, comuna, codigo_postal)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id_direccion`,
+            [
+                id_user,
+                (partesDir[0] || 'Entrega').slice(0, 30),
+                (partesDir[1] || '').slice(0, 30),
+                (partesDir[2] || '').slice(0, 30),
+                (partesDir[3] || '').slice(0, 15)
+            ]
+        );
+        const id_direccion_envio = resDireccion.rows[0].id_direccion;
+        let subtotal = 0;
+        const lineasValidadas = [];
+
+        for (const item of items) {
+            const idProducto = Number(item.id_producto || item.producto?.id);
+            const cantidad = Number(item.cantidad);
+
+            if (!idProducto || cantidad <= 0) {
+                throw new Error('Ítem de pedido inválido');
+            }
+
+            const resProd = await cliente.query(
+                'SELECT id, nombre, precioventa, stock FROM producto WHERE id = $1 FOR UPDATE',
+                [idProducto]
+            );
+
+            if (resProd.rows.length === 0) {
+                throw new Error(`El producto con ID ${idProducto} no existe`);
+            }
+
+            const prod = resProd.rows[0];
+            if (prod.stock < cantidad) {
+                throw new Error(`Stock insuficiente para "${prod.nombre}" (disponible: ${prod.stock})`);
+            }
+
+            const precioUnitario = Number(prod.precioventa);
+            const subtotalLinea = precioUnitario * cantidad;
+            subtotal += subtotalLinea;
+
+            lineasValidadas.push({
+                id_producto: prod.id,
+                cantidad,
+                precio_unitario_historico: precioUnitario,
+                subtotal_linea: subtotalLinea
+            });
+        }
+
+        const descuento_aplicado = 0;
+        const costo_envio = 0;
+        const total = subtotal - descuento_aplicado + costo_envio;
+        const numero_orden = `ORD-${Date.now().toString().slice(-6)}`;
+        const resPedido = await cliente.query(
+            `INSERT INTO pedido (
+                id_user, id_direccion_envio, numero_orden, fecha_pedido, estado,
+                tipo_documento, subtotal, descuento_aplicado, costo_envio, total
+            ) VALUES ($1, $2, $3, CURRENT_TIMESTAMP, 'En preparación', $4, $5, $6, $7, $8)
+            RETURNING *`,
+            [id_user, id_direccion_envio, numero_orden, tipo_documento, subtotal, descuento_aplicado, costo_envio, total]
+        );
+        const pedidoCreado = resPedido.rows[0];
+        for (const linea of lineasValidadas) {
+            await cliente.query(
+                `INSERT INTO detalle_pedido (
+                    id_pedido, id_producto, cantidad, precio_unitario_historico, subtotal_linea
+                ) VALUES ($1, $2, $3, $4, $5)`,
+                [
+                    pedidoCreado.id_pedido,
+                    linea.id_producto,
+                    linea.cantidad,
+                    linea.precio_unitario_historico,
+                    linea.subtotal_linea
+                ]
+            );
+
+            await cliente.query(
+                'UPDATE producto SET stock = stock - $1 WHERE id = $2',
+                [linea.cantidad, linea.id_producto]
+            );
+        }
+        await cliente.query(
+            `INSERT INTO pago (id_pedido, metodo_pago, estado_pago, codigo_transaccion, monto)
+             VALUES ($1, $2, 'Aprobado', $3, $4)`,
+            [pedidoCreado.id_pedido, metodo_pago, `TRX-${numero_orden}`, total]
+        );
+
+        await cliente.query('COMMIT');
+
+        return res.status(201).json({
+            mensaje: 'Pedido registrado exitosamente',
+            pedido: pedidoCreado
+        });
+    } catch (error) {
+        await cliente.query('ROLLBACK');
+        console.error('Error al crear pedido:', error.message);
+        return res.status(400).json({ error: error.message || 'No se pudo procesar el pedido' });
+    } finally {
+        cliente.release();
+    }
+}
+
+async function obtenerPedidosConDetalle(whereClause = '', params = []) {
+    const queryPedidos = `
+        SELECT 
+            p.id_pedido,
+            p.numero_orden,
+            p.fecha_pedido,
+            p.estado,
+            p.tipo_documento,
+            p.subtotal,
+            p.descuento_aplicado,
+            p.costo_envio,
+            p.total,
+            u.id_user,
+            u.nombre_user,
+            u.email,
+            u.rut_user,
+            u.telefono_user,
+            d.alias AS dir_alias,
+            d.numero_calle AS dir_numero,
+            d.comuna AS dir_comuna
+        FROM pedido p
+        INNER JOIN users u ON p.id_user = u.id_user
+        LEFT JOIN direccion d ON p.id_direccion_envio = d.id_direccion
+        ${whereClause}
+        ORDER BY p.fecha_pedido DESC, p.id_pedido DESC
+    `;
+
+    const resPedidos = await grupoConexiones.query(queryPedidos, params);
+    const pedidos = resPedidos.rows;
+
+    if (pedidos.length === 0) return [];
+
+    const idsPedidos = pedidos.map((p) => p.id_pedido);
+    const queryDetalles = `
+        SELECT 
+            dp.id_detalle,
+            dp.id_pedido,
+            dp.id_producto,
+            dp.cantidad,
+            dp.precio_unitario_historico,
+            dp.subtotal_linea,
+            pr.codigo,
+            pr.nombre AS nombre_producto,
+            pr.marca,
+            pr.unidad,
+            pr.imagen
+        FROM detalle_pedido dp
+        INNER JOIN producto pr ON dp.id_producto = pr.id
+        WHERE dp.id_pedido = ANY($1::int[])
+        ORDER BY dp.id_detalle ASC
+    `;
+
+    const resDetalles = await grupoConexiones.query(queryDetalles, [idsPedidos]);
+
+    const detallesPorPedido = {};
+    for (const det of resDetalles.rows) {
+        if (!detallesPorPedido[det.id_pedido]) {
+            detallesPorPedido[det.id_pedido] = [];
+        }
+        detallesPorPedido[det.id_pedido].push(det);
+    }
+
+    return pedidos.map((p) => ({
+        ...p,
+        items: detallesPorPedido[p.id_pedido] || []
+    }));
+}
+
+async function listarTodosLosPedidos(req, res) {
+    try {
+        const pedidos = await obtenerPedidosConDetalle();
+        return res.status(200).json(pedidos);
+    } catch (error) {
+        console.error('Error al listar solicitudes:', error.message);
+        return res.status(500).json({ error: 'Error interno al obtener las solicitudes' });
+    }
+}
+
+async function listarMisPedidos(req, res) {
+    try {
+        const id_user = req.usuario.id_user;
+        const pedidos = await obtenerPedidosConDetalle('WHERE p.id_user = $1', [id_user]);
+        return res.status(200).json(pedidos);
+    } catch (error) {
+        console.error('Error al listar mis pedidos:', error.message);
+        return res.status(500).json({ error: 'Error interno al obtener tus pedidos' });
+    }
+}
+
+async function actualizarEstadoPedido(req, res) {
+    const { id } = req.params;
+    const { estado } = req.body;
+
+    if (!ESTADOS_VALIDOS.includes(estado)) {
+        return res.status(400).json({
+            error: `Estado no válido. Opciones permitidas: ${ESTADOS_VALIDOS.join(', ')}`
+        });
+    }
+
+    try {
+        const resultado = await grupoConexiones.query(
+            'UPDATE pedido SET estado = $1 WHERE id_pedido = $2 RETURNING id_pedido, numero_orden, estado',
+            [estado, id]
+        );
+
+        if (resultado.rows.length === 0) {
+            return res.status(404).json({ error: 'Solicitud no encontrada' });
+        }
+
+        return res.status(200).json({
+            mensaje: 'Estado actualizado correctamente',
+            pedido: resultado.rows[0]
+        });
+    } catch (error) {
+        console.error('Error al actualizar estado del pedido:', error.message);
+        return res.status(500).json({ error: 'Error interno al actualizar el estado' });
+    }
+}
+
+module.exports = {
+    crearPedido,
+    listarTodosLosPedidos,
+    listarMisPedidos,
+    actualizarEstadoPedido
+};
