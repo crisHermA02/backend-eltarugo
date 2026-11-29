@@ -2,7 +2,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const grupoConexiones = require('../config/db');
 
-const ROLES_REGISTRO_PERMITIDOS = [1, 2];
+const ROLES_REGISTRO_PERMITIDOS = [2, 3];
 
 async function registrarUsuario(peticion, respuesta) {
     const { email, nombre_user, contrasena, rut_user, telefono_user, id_rol } = peticion.body;
