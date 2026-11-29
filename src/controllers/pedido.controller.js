@@ -2,15 +2,41 @@ const grupoConexiones = require('../config/db');
 
 const ESTADOS_VALIDOS = ['En preparación', 'Enviado', 'Entregado', 'Cancelado'];
 
+const DOCUMENTOS_VALIDOS = ['Boleta', 'Factura'];
+
+const DESCUENTO_CONTRATISTA = 0.10; // Esto es para el descueto que le dara un 10% a los contratistas
+
+function obtenerRolNumerico(usuario) {
+    const valor = usuario?.id_rol ?? usuario?.rol;
+    if (valor === 'Administrador') return 1;
+    if (valor === 'Cliente') return 2;
+    if (valor === 'Contratista') return 3;
+    return Number(valor);
+}
+
 async function crearPedido(req, res) {
     const { items, direccion, tipo_documento = 'Boleta', metodo_pago = 'Transferencia' } = req.body;
     const id_user = req.usuario.id_user;
+    const rolUsuario = obtenerRolNumerico(req.usuario);
 
     if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ error: 'El pedido debe contener al menos un producto' });
     }
     if (!direccion || !direccion.trim()) {
         return res.status(400).json({ error: 'La dirección de entrega es obligatoria' });
+    }
+
+    const docNormalizado = typeof tipo_documento === 'string' ? tipo_documento.trim() : 'Boleta';
+    if (!DOCUMENTOS_VALIDOS.includes(docNormalizado)) {
+        return res.status(400).json({
+            error: `Tipo de documento no válido. Opciones permitidas: ${DOCUMENTOS_VALIDOS.join(', ')}`
+        });
+    }
+
+    if (docNormalizado === 'Factura' && rolUsuario !== 3 && rolUsuario !== 1) {
+        return res.status(403).json({
+            error: 'Solo las cuentas con rol Contratista pueden solicitar Factura'
+        });
     }
 
     const cliente = await grupoConexiones.connect();
@@ -68,19 +94,22 @@ async function crearPedido(req, res) {
             });
         }
 
-        const descuento_aplicado = 0;
+        const esContratista = rolUsuario === 3;
+        const descuento_aplicado = esContratista ? Math.round(subtotal * DESCUENTO_CONTRATISTA) : 0;
         const costo_envio = 0;
         const total = subtotal - descuento_aplicado + costo_envio;
         const numero_orden = `ORD-${Date.now().toString().slice(-6)}`;
+
         const resPedido = await cliente.query(
             `INSERT INTO pedido (
                 id_user, id_direccion_envio, numero_orden, fecha_pedido, estado,
                 tipo_documento, subtotal, descuento_aplicado, costo_envio, total
             ) VALUES ($1, $2, $3, CURRENT_TIMESTAMP, 'En preparación', $4, $5, $6, $7, $8)
             RETURNING *`,
-            [id_user, id_direccion_envio, numero_orden, tipo_documento, subtotal, descuento_aplicado, costo_envio, total]
+            [id_user, id_direccion_envio, numero_orden, docNormalizado, subtotal, descuento_aplicado, costo_envio, total]
         );
         const pedidoCreado = resPedido.rows[0];
+
         for (const linea of lineasValidadas) {
             await cliente.query(
                 `INSERT INTO detalle_pedido (
@@ -100,6 +129,7 @@ async function crearPedido(req, res) {
                 [linea.cantidad, linea.id_producto]
             );
         }
+
         await cliente.query(
             `INSERT INTO pago (id_pedido, metodo_pago, estado_pago, codigo_transaccion, monto)
              VALUES ($1, $2, 'Aprobado', $3, $4)`,
@@ -138,11 +168,14 @@ async function obtenerPedidosConDetalle(whereClause = '', params = []) {
             u.email,
             u.rut_user,
             u.telefono_user,
+            u.id_rol,
+            r.nombre_rol,
             d.alias AS dir_alias,
             d.numero_calle AS dir_numero,
             d.comuna AS dir_comuna
         FROM pedido p
         INNER JOIN users u ON p.id_user = u.id_user
+        LEFT JOIN roles r ON u.id_rol = r.id_rol
         LEFT JOIN direccion d ON p.id_direccion_envio = d.id_direccion
         ${whereClause}
         ORDER BY p.fecha_pedido DESC, p.id_pedido DESC
@@ -210,6 +243,36 @@ async function listarMisPedidos(req, res) {
     }
 }
 
+async function obtenerPedidoPorId(req, res) {
+    const idPedido = parseInt(req.params.id, 10);
+    if (Number.isNaN(idPedido)) {
+        return res.status(400).json({ error: 'ID de pedido inválido' });
+    }
+
+    try {
+        const pedidos = await obtenerPedidosConDetalle('WHERE p.id_pedido = $1', [idPedido]);
+        if (pedidos.length === 0) {
+            return res.status(404).json({ error: 'Solicitud no encontrada' });
+        }
+
+        const pedido = pedidos[0];
+        const rolUsuario = obtenerRolNumerico(req.usuario);
+        const idAutenticado = Number(req.usuario.id_user);
+
+        // Restricción de acceso: solo el dueño del pedido o un Administrador puede ver el detalle
+        if (rolUsuario !== 1 && Number(pedido.id_user) !== idAutenticado) {
+            return res.status(403).json({
+                error: 'No tienes permiso para ver el detalle de un pedido de otro usuario'
+            });
+        }
+
+        return res.status(200).json(pedido);
+    } catch (error) {
+        console.error('Error al obtener detalle del pedido:', error.message);
+        return res.status(500).json({ error: 'Error interno al consultar el detalle de la solicitud' });
+    }
+}
+
 async function actualizarEstadoPedido(req, res) {
     const { id } = req.params;
     const { estado } = req.body;
@@ -239,10 +302,11 @@ async function actualizarEstadoPedido(req, res) {
         return res.status(500).json({ error: 'Error interno al actualizar el estado' });
     }
 }
-
+       
 module.exports = {
     crearPedido,
     listarTodosLosPedidos,
     listarMisPedidos,
+    obtenerPedidoPorId,
     actualizarEstadoPedido
 };
