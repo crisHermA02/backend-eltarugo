@@ -39,3 +39,13 @@ La documentación interactiva de todos los endpoints (Autenticación, Usuarios, 
 1. Clonar el repositorio e instalar dependencias:
    ```bash
    npm install
+
+EJEMPLO DE .env:   
+DB_HOST=
+DB_PORT=5432
+DB_NAME=
+DB_USER=
+DB_PASSWORD=
+
+JWT_SECRET=
+PUERTO=3000
