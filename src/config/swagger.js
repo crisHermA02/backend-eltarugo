@@ -241,6 +241,68 @@ const swaggerDocument = {
         },
       },
     },
+    '/categorias': {
+      get: {
+        tags: ['Categorías'],
+        summary: 'Listar categorías con cantidad de productos',
+        responses: { 200: { description: 'Listado de categorías' } },
+      },
+      post: {
+        tags: ['Categorías'],
+        summary: 'Crear categoría (solo Administrador)',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: {
+            type: 'object', required: ['nombre_categoria'],
+            properties: { nombre_categoria: { type: 'string', example: 'Herramientas Eléctricas' } },
+          } } },
+        },
+        responses: {
+          201: { description: 'Categoría creada' },
+          400: { description: 'Nombre obligatorio' },
+          401: { description: 'No autenticado' },
+          403: { description: 'Requiere rol Administrador' },
+          409: { description: 'La categoría ya existe' },
+        },
+      },
+    },
+    '/categorias/{id}': {
+      put: {
+        tags: ['Categorías'],
+        summary: 'Actualizar nombre de categoría (solo Administrador)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: {
+            type: 'object', required: ['nombre_categoria'],
+            properties: { nombre_categoria: { type: 'string', example: 'Herramientas Eléctricas' } },
+          } } },
+        },
+        responses: {
+          200: { description: 'Categoría actualizada' },
+          400: { description: 'Datos inválidos' },
+          401: { description: 'No autenticado' },
+          403: { description: 'Requiere rol Administrador' },
+          404: { description: 'Categoría no encontrada' },
+          409: { description: 'Nombre duplicado' },
+        },
+      },
+      delete: {
+        tags: ['Categorías'],
+        summary: 'Eliminar categoría sin productos asociados (solo Administrador)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: {
+          200: { description: 'Categoría eliminada' },
+          401: { description: 'No autenticado' },
+          403: { description: 'Requiere rol Administrador' },
+          404: { description: 'Categoría no encontrada' },
+          409: { description: 'Tiene productos asociados' },
+        },
+      },
+    },
     '/productos': {
       get: {
         tags: ['Catálogo'],
