@@ -2,15 +2,15 @@ const swaggerDocument = {
   openapi: '3.0.0',
   info: {
     title: 'API Ferretería El Tarugo',
-    version: '1.2.0',
+    version: '1.3.0',
     description:
-      'Documentación oficial de la API REST de Ferretería El Tarugo (Autenticación JWT, Usuarios, Catálogo CRUD, Categorías y Pedidos transaccionales en PostgreSQL).',
+      'Documentación oficial de la API REST v1 de Ferretería El Tarugo (Autenticación JWT, Roles Cliente/Contratista/Administrador, Usuarios, Catálogo CRUD y Pedidos transaccionales en PostgreSQL).',
   },
   servers: [
     ...(process.env.URL_FRONTEND
-      ? [{ url: `${process.env.URL_FRONTEND.replace(/\/$/, '')}/api`, description: 'Servidor EC2' }]
+      ? [{ url: `${process.env.URL_FRONTEND.replace(/\/$/, '')}/api/v1`, description: 'Servidor EC2 (v1)' }]
       : []),
-    { url: 'http://localhost:3000/api', description: 'Servidor Local' },
+    { url: 'http://localhost:3000/api/v1', description: 'Servidor Local (v1)' },
   ],
   components: {
     securitySchemes: {
@@ -26,12 +26,12 @@ const swaggerDocument = {
         description: 'Representación pública del usuario (nunca incluye hash_contrasena)',
         properties: {
           id_user: { type: 'integer', example: 118 },
-          email: { type: 'string', example: 'axios@email.com' },
-          nombre_user: { type: 'string', example: 'Test axios' },
-          rut_user: { type: 'string', example: '12.345.678-9' },
+          email: { type: 'string', example: 'contratista@email.com' },
+          nombre_user: { type: 'string', example: 'Constructora Sur' },
+          rut_user: { type: 'string', example: '76.345.678-9' },
           telefono_user: { type: 'string', example: '+56912345678' },
-          fecha_registro: { type: 'string', format: 'date', example: '2026-11-28' },
-          id_rol: { type: 'integer', example: 2, description: '1: Administrador, 2: Cliente, 3: Contratista' },
+          fecha_registro: { type: 'string', format: 'date', example: '2026-11-29' },
+          id_rol: { type: 'integer', example: 3, description: '1: Administrador, 2: Cliente, 3: Contratista' },
         },
       },
       Producto: {
@@ -61,13 +61,18 @@ const swaggerDocument = {
       },
       PedidoInput: {
         type: 'object',
-        required: ['items'],
+        required: ['items', 'direccion'],
+        description:
+          'El descuento del 10% para cuentas Contratista se calcula automáticamente en el servidor. Solo Contratista o Administrador pueden solicitar Factura.',
         properties: {
-          tipo_documento: { type: 'string', enum: ['Boleta', 'Factura'], example: 'Boleta' },
-          direccion: { type: 'string', example: 'Santa Adriana 1234, La Serena' },
-          metodo_pago: { type: 'string', example: 'Webpay' },
-          costo_envio: { type: 'number', example: 0 },
-          descuento_aplicado: { type: 'number', example: 0 },
+          tipo_documento: {
+            type: 'string',
+            enum: ['Boleta', 'Factura'],
+            example: 'Factura',
+            description: 'Factura disponible solo para rol Contratista (3) o Administrador (1)',
+          },
+          direccion: { type: 'string', example: 'Santa Adriana, 1234, San Bernardo' },
+          metodo_pago: { type: 'string', example: 'Transferencia' },
           items: {
             type: 'array',
             items: {
@@ -87,7 +92,7 @@ const swaggerDocument = {
     '/auth/login': {
       post: {
         tags: ['Autenticación'],
-        summary: 'Iniciar sesión y obtener token JWT',
+        summary: 'Iniciar sesión y obtener token JWT (vigencia 2h)',
         requestBody: {
           required: true,
           content: {
@@ -104,7 +109,7 @@ const swaggerDocument = {
           },
         },
         responses: {
-          200: { description: 'Login exitoso (devuelve token JWT y perfil sin hash_contrasena)' },
+          200: { description: 'Login exitoso (devuelve token JWT y perfil con rol)' },
           400: { description: 'Email y contraseña obligatorios' },
           401: { description: 'Credenciales inválidas' },
         },
@@ -113,21 +118,23 @@ const swaggerDocument = {
     '/auth/registro': {
       post: {
         tags: ['Autenticación'],
-        summary: 'Registrar un nuevo usuario (contraseña hasheada con bcrypt y salt única)',
+        summary: 'Registrar Cliente (2) o Contratista (3) con contraseña hasheada con bcrypt',
+        description:
+          'Bloquea el auto-registro como Administrador (403). Para cuentas Contratista (id_rol = 3), rut_user es obligatorio.',
         requestBody: {
           required: true,
           content: {
             'application/json': {
               schema: {
                 type: 'object',
-                required: ['nombre_user', 'email', 'contrasena', 'id_rol'],
+                required: ['nombre_user', 'email', 'contrasena'],
                 properties: {
                   nombre_user: { type: 'string', example: 'Juan Pérez' },
                   email: { type: 'string', example: 'juan@email.cl' },
                   contrasena: { type: 'string', example: '123456' },
                   rut_user: { type: 'string', example: '12.345.678-9' },
                   telefono_user: { type: 'string', example: '+56912345678' },
-                  id_rol: { type: 'integer', example: 2 },
+                  id_rol: { type: 'integer', enum: [2, 3], example: 3, description: '2: Cliente, 3: Contratista' },
                 },
               },
             },
@@ -135,6 +142,8 @@ const swaggerDocument = {
         },
         responses: {
           201: { description: 'Usuario registrado exitosamente' },
+          400: { description: 'Faltan campos obligatorios o Contratista sin RUT' },
+          403: { description: 'No está permitido registrarse como Administrador' },
           409: { description: 'Correo o RUT ya se encuentran registrados' },
         },
       },
@@ -159,7 +168,7 @@ const swaggerDocument = {
       },
       post: {
         tags: ['Usuarios'],
-        summary: 'Crear un nuevo usuario desde administración (genera clave temporal con hash único)',
+        summary: 'Crear un nuevo usuario desde administración',
         security: [{ bearerAuth: [] }],
         requestBody: {
           required: true,
@@ -173,7 +182,7 @@ const swaggerDocument = {
                   email: { type: 'string', example: 'raucuevas@cuevamail.cl' },
                   rut_user: { type: 'string', example: '8.337.523-4' },
                   telefono_user: { type: 'string', example: '+56912345678' },
-                  id_rol: { type: 'integer', example: 2 },
+                  id_rol: { type: 'integer', example: 3 },
                   direccion: { type: 'string', example: 'Los Montes, 1232, Lo Carro' },
                 },
               },
@@ -183,6 +192,8 @@ const swaggerDocument = {
         responses: {
           201: { description: 'Usuario creado exitosamente' },
           400: { description: 'Nombre, correo y RUT son obligatorios' },
+          401: { description: 'No autenticado' },
+          403: { description: 'Requiere rol Administrador' },
           409: { description: 'Correo o RUT ya registrado' },
         },
       },
@@ -192,9 +203,7 @@ const swaggerDocument = {
         tags: ['Usuarios'],
         summary: 'Actualizar usuario por ID',
         security: [{ bearerAuth: [] }],
-        parameters: [
-          { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
-        ],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
         requestBody: {
           required: true,
           content: {
@@ -214,6 +223,8 @@ const swaggerDocument = {
         },
         responses: {
           200: { description: 'Usuario actualizado' },
+          401: { description: 'No autenticado' },
+          403: { description: 'Sin permiso para modificar este usuario' },
           404: { description: 'Usuario no encontrado' },
         },
       },
@@ -221,11 +232,11 @@ const swaggerDocument = {
         tags: ['Usuarios'],
         summary: 'Eliminar usuario por ID (solo Administrador)',
         security: [{ bearerAuth: [] }],
-        parameters: [
-          { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
-        ],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
         responses: {
           200: { description: 'Usuario eliminado' },
+          401: { description: 'No autenticado' },
+          403: { description: 'Requiere rol Administrador' },
           404: { description: 'Usuario no encontrado' },
         },
       },
@@ -267,6 +278,7 @@ const swaggerDocument = {
             },
           },
           400: { description: 'Datos inválidos' },
+          401: { description: 'No autenticado' },
           403: { description: 'Requiere rol Administrador' },
         },
       },
@@ -275,9 +287,7 @@ const swaggerDocument = {
       get: {
         tags: ['Catálogo'],
         summary: 'Obtener detalle de un producto por ID',
-        parameters: [
-          { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
-        ],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
         responses: {
           200: {
             description: 'Detalle del producto',
@@ -294,9 +304,7 @@ const swaggerDocument = {
         tags: ['Catálogo'],
         summary: 'Actualizar producto, stock o categoría por ID (solo Administrador)',
         security: [{ bearerAuth: [] }],
-        parameters: [
-          { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
-        ],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
         requestBody: {
           required: true,
           content: {
@@ -307,6 +315,7 @@ const swaggerDocument = {
         },
         responses: {
           200: { description: 'Producto actualizado exitosamente' },
+          401: { description: 'No autenticado' },
           403: { description: 'Requiere rol Administrador' },
           404: { description: 'Producto no encontrado' },
         },
@@ -315,29 +324,19 @@ const swaggerDocument = {
         tags: ['Catálogo'],
         summary: 'Eliminar o desactivar producto por ID (solo Administrador)',
         security: [{ bearerAuth: [] }],
-        parameters: [
-          { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
-        ],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
         responses: {
           200: { description: 'Producto eliminado exitosamente' },
+          401: { description: 'No autenticado' },
           403: { description: 'Requiere rol Administrador' },
           404: { description: 'Producto no encontrado' },
-        },
-      },
-    },
-    '/categorias': {
-      get: {
-        tags: ['Categorías'],
-        summary: 'Listar categorías y subcategorías',
-        responses: {
-          200: { description: 'Listado de categorías' },
         },
       },
     },
     '/pedidos': {
       post: {
         tags: ['Pedidos'],
-        summary: 'Crear pedido transaccional (descuenta stock y registra pago)',
+        summary: 'Crear pedido transaccional (descuenta stock, registra pago y aplica 10% a Contratistas)',
         security: [{ bearerAuth: [] }],
         requestBody: {
           required: true,
@@ -351,6 +350,7 @@ const swaggerDocument = {
           201: { description: 'Orden registrada en PostgreSQL' },
           400: { description: 'Stock insuficiente o datos inválidos' },
           401: { description: 'No autenticado' },
+          403: { description: 'Un Cliente no puede solicitar Factura' },
         },
       },
       get: {
@@ -359,6 +359,7 @@ const swaggerDocument = {
         security: [{ bearerAuth: [] }],
         responses: {
           200: { description: 'Listado global de pedidos con detalle y cliente' },
+          401: { description: 'No autenticado' },
           403: { description: 'Requiere rol Administrador' },
         },
       },
@@ -369,8 +370,23 @@ const swaggerDocument = {
         summary: 'Obtener historial de pedidos del usuario autenticado',
         security: [{ bearerAuth: [] }],
         responses: {
-          200: { description: 'Pedidos del cliente' },
+          200: { description: 'Pedidos del usuario autenticado' },
           401: { description: 'No autenticado' },
+        },
+      },
+    },
+    '/pedidos/{id}': {
+      get: {
+        tags: ['Pedidos'],
+        summary: 'Consultar detalle de un pedido por ID (dueño del pedido o Administrador)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: {
+          200: { description: 'Detalle completo del pedido' },
+          400: { description: 'ID de pedido inválido' },
+          401: { description: 'No autenticado' },
+          403: { description: 'Sin permiso para consultar un pedido ajeno' },
+          404: { description: 'Solicitud no encontrada' },
         },
       },
     },
@@ -379,9 +395,7 @@ const swaggerDocument = {
         tags: ['Pedidos'],
         summary: 'Actualizar estado de una orden (solo Administrador)',
         security: [{ bearerAuth: [] }],
-        parameters: [
-          { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
-        ],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
         requestBody: {
           required: true,
           content: {
@@ -402,6 +416,8 @@ const swaggerDocument = {
         },
         responses: {
           200: { description: 'Estado actualizado' },
+          401: { description: 'No autenticado' },
+          403: { description: 'Requiere rol Administrador' },
           404: { description: 'Pedido no encontrado' },
         },
       },

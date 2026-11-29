@@ -17,6 +17,33 @@ const verificarToken = (req, res, next) => {
   });
 };
 
+const obtenerRolNumerico = (usuario) => {
+  const valor = usuario?.id_rol ?? usuario?.rol;
+  if (valor === 'Administrador') return 1;
+  if (valor === 'Cliente') return 2;
+  if (valor === 'Contratista') return 3;
+  return Number(valor);
+};
+
+const permitirRoles = (...rolesPermitidos) => (req, res, next) => {
+  if (!req.usuario) {
+    return res.status(401).json({
+      error: 'Sesión no autenticada',
+      mensaje: 'Sesión no autenticada'
+    });
+  }
+
+  const rolUsuario = obtenerRolNumerico(req.usuario);
+  if (rolesPermitidos.includes(rolUsuario)) {
+    return next();
+  }
+
+  return res.status(403).json({
+    error: 'Acceso denegado: tu rol no tiene permisos para realizar esta acción',
+    mensaje: 'Acceso denegado: tu rol no tiene permisos para realizar esta acción'
+  });
+};
+
 const esAdmin = (req, res, next) => {
   const rol = req.usuario?.id_rol || req.usuario?.rol;
 
@@ -25,6 +52,8 @@ const esAdmin = (req, res, next) => {
   }
   return res.status(403).json({ error: 'Acceso denegado: Se requiere rol de Administrador', mensaje: 'Acceso denegado: Se requiere rol de Administrador' });
 };
+
+const esContratistaOAdmin = permitirRoles(1, 3);
 
 const esMismoUsuarioOAdmin = (req, res, next) => {
   const idSolicitado = parseInt(req.params.id, 10);
@@ -42,4 +71,4 @@ const esMismoUsuarioOAdmin = (req, res, next) => {
   next();
 };
 
-module.exports = { verificarToken, esAdmin, esMismoUsuarioOAdmin };
+module.exports = { verificarToken, esAdmin, esContratistaOAdmin, permitirRoles, esMismoUsuarioOAdmin };

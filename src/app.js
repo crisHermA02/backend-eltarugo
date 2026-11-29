@@ -13,12 +13,17 @@ const pedidoRoutes = require('./routes/pedido.routes');
 const aplicacion = express();
 aplicacion.use(cors());
 aplicacion.use(express.json({ limit: '5mb' }));
-aplicacion.use('/api/auth', rutasAuth);
-aplicacion.use('/api/usuarios', rutasUsuarios);
-aplicacion.use('/api/productos', rutasProductos);
-aplicacion.use('/api/medallas', rutasMedallas);
-aplicacion.use('/api/user-img', rutasUserImg);
-aplicacion.use('/api/pedidos', pedidoRoutes);
+
+const rutasApi = express.Router();
+rutasApi.use('/auth', rutasAuth);
+rutasApi.use('/usuarios', rutasUsuarios);
+rutasApi.use('/productos', rutasProductos);
+rutasApi.use('/medallas', rutasMedallas);
+rutasApi.use('/user-img', rutasUserImg);
+rutasApi.use('/pedidos', pedidoRoutes);
+
+aplicacion.use('/api/v1', rutasApi);
+aplicacion.use('/api', rutasApi);
 aplicacion.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 aplicacion.use((peticion, respuesta) => respuesta.status(404).json({ error: 'Ruta no encontrada' }));
 
