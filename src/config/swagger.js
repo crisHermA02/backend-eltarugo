@@ -2,9 +2,9 @@ const swaggerDocument = {
   openapi: '3.0.0',
   info: {
     title: 'API Ferretería El Tarugo',
-    version: '1.1.0',
+    version: '1.2.0',
     description:
-      'Documentación oficial de la API REST de Ferretería El Tarugo (Autenticación JWT, Usuarios, Catálogo, Categorías y Pedidos transaccionales en PostgreSQL).',
+      'Documentación oficial de la API REST de Ferretería El Tarugo (Autenticación JWT, Usuarios, Catálogo CRUD, Categorías y Pedidos transaccionales en PostgreSQL).',
   },
   servers: [
     ...(process.env.URL_FRONTEND
@@ -32,6 +32,31 @@ const swaggerDocument = {
           telefono_user: { type: 'string', example: '+56912345678' },
           fecha_registro: { type: 'string', format: 'date', example: '2026-11-28' },
           id_rol: { type: 'integer', example: 2, description: '1: Administrador, 2: Cliente, 3: Contratista' },
+        },
+      },
+      Producto: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer', example: 27 },
+          nombre: { type: 'string', example: 'Nivel de burbuja 60 cm' },
+          precio: { type: 'number', example: 10490 },
+          precioAnterior: { type: 'number', nullable: true, example: null },
+          stock: { type: 'integer', example: 15 },
+          stockMinimo: { type: 'integer', example: 5 },
+          categoria: { type: 'string', example: 'Herramientas' },
+          imagen: { type: 'string', nullable: true, example: '/img/productos/nivel-60.webp' },
+        },
+      },
+      ProductoInput: {
+        type: 'object',
+        required: ['nombre', 'precio'],
+        properties: {
+          nombre: { type: 'string', example: 'Taladro Percutor 650W' },
+          precio: { type: 'number', example: 45990 },
+          stock: { type: 'integer', example: 10 },
+          stockMinimo: { type: 'integer', example: 5 },
+          categoria: { type: 'string', example: 'Herramientas Eléctricas' },
+          imagen: { type: 'string', nullable: true, example: '/img/productos/taladro.webp' },
         },
       },
       PedidoInput: {
@@ -210,16 +235,93 @@ const swaggerDocument = {
         tags: ['Catálogo'],
         summary: 'Listar todos los productos activos',
         responses: {
-          200: { description: 'Listado completo de productos' },
+          200: {
+            description: 'Listado completo de productos',
+            content: {
+              'application/json': {
+                schema: { type: 'array', items: { $ref: '#/components/schemas/Producto' } },
+              },
+            },
+          },
         },
       },
       post: {
         tags: ['Catálogo'],
         summary: 'Crear producto (solo Administrador)',
         security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/ProductoInput' },
+            },
+          },
+        },
         responses: {
-          201: { description: 'Producto creado' },
+          201: {
+            description: 'Producto creado exitosamente',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/Producto' },
+              },
+            },
+          },
+          400: { description: 'Datos inválidos' },
           403: { description: 'Requiere rol Administrador' },
+        },
+      },
+    },
+    '/productos/{id}': {
+      get: {
+        tags: ['Catálogo'],
+        summary: 'Obtener detalle de un producto por ID',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
+        ],
+        responses: {
+          200: {
+            description: 'Detalle del producto',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/Producto' },
+              },
+            },
+          },
+          404: { description: 'Producto no encontrado' },
+        },
+      },
+      put: {
+        tags: ['Catálogo'],
+        summary: 'Actualizar producto, stock o categoría por ID (solo Administrador)',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/ProductoInput' },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Producto actualizado exitosamente' },
+          403: { description: 'Requiere rol Administrador' },
+          404: { description: 'Producto no encontrado' },
+        },
+      },
+      delete: {
+        tags: ['Catálogo'],
+        summary: 'Eliminar o desactivar producto por ID (solo Administrador)',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
+        ],
+        responses: {
+          200: { description: 'Producto eliminado exitosamente' },
+          403: { description: 'Requiere rol Administrador' },
+          404: { description: 'Producto no encontrado' },
         },
       },
     },
