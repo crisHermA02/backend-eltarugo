@@ -39,3 +39,25 @@ La documentación interactiva de todos los endpoints (Autenticación, Usuarios, 
 1. Clonar el repositorio e instalar dependencias:
    ```bash
    npm install
+
+### EJEMPLO DE .env:
+- DB_HOST=
+- DB_PORT=5432
+- DB_NAME=
+- DB_USER=
+- DB_PASSWORD=
+- JWT_SECRET=
+- PUERTO=3000
+
+## Gestión de categorías
+
+La API administra las categorías existentes en la tabla `categoria` de PostgreSQL (`id_categoria`, `nombre_categoria`). Los endpoints están disponibles bajo `/api/v1/categorias`:
+
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/categorias` | Público | Lista categorías y cantidad de productos asociados. |
+| POST | `/categorias` | Administrador | Crea una categoría. Recibe `{ "nombre_categoria": "Herramientas" }`. |
+| PUT | `/categorias/:id` | Administrador | Actualiza el nombre de una categoría. |
+| DELETE | `/categorias/:id` | Administrador | Elimina una categoría únicamente si no tiene productos asociados. |
+
+Los endpoints de escritura requieren `Authorization: Bearer <token>`. Los nombres duplicados (ignorando mayúsculas/minúsculas) se rechazan con HTTP 409. Para eliminar una categoría con productos, primero hay que reasignar esos productos a otra categoría.
