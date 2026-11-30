@@ -6,7 +6,8 @@ API REST desarrollada para gestionar la tienda online y el panel administrativo 
 - https://github.com/crisHermA02/Ferreteria-ElTarugo
 
 ### Tablas implementadas en la base de datos
-<img width="649" height="839" alt="Esquema de tablas PostgreSQL" src="https://github.com/user-attachments/assets/9b82e968-cf13-4be9-9979-5ca8ee7ae211" />
+<img width="2550" height="2666" alt="Diagrama_ER_de_El_Tarugo" src="https://github.com/user-attachments/assets/8e41e480-4f7c-475c-82bb-5462c3ad470f" />
+
 
 ### Stack tecnológico
 - **Entorno y Framework:** Node.js con Express
