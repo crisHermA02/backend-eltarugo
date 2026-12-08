@@ -11,6 +11,7 @@ function obtenerRolNumerico(usuario) {
     if (valor === 'Administrador') return 1;
     if (valor === 'Cliente') return 2;
     if (valor === 'Contratista') return 3;
+  if (valor === 'Vendedor') return 4;
     return Number(valor);
 }
 
@@ -145,7 +146,7 @@ async function crearPedido(req, res) {
     } catch (error) {
         await cliente.query('ROLLBACK');
         console.error('Error al crear pedido:', error.message);
-        return res.status(400).json({ error: error.message || 'No se pudo procesar el pedido' });
+        return res.status(/stock insuficiente/i.test(error.message || '') ? 409 : 400).json({ error: error.message || 'No se pudo procesar el pedido' });
     } finally {
         cliente.release();
     }
@@ -172,11 +173,15 @@ async function obtenerPedidosConDetalle(whereClause = '', params = []) {
             r.nombre_rol,
             d.alias AS dir_alias,
             d.numero_calle AS dir_numero,
-            d.comuna AS dir_comuna
+            d.comuna AS dir_comuna,
+      pg.metodo_pago,
+      pg.estado_pago,
+      pg.codigo_transaccion
         FROM pedido p
         INNER JOIN users u ON p.id_user = u.id_user
         LEFT JOIN roles r ON u.id_rol = r.id_rol
         LEFT JOIN direccion d ON p.id_direccion_envio = d.id_direccion
+    LEFT JOIN pago pg ON p.id_pedido = pg.id_pedido
         ${whereClause}
         ORDER BY p.fecha_pedido DESC, p.id_pedido DESC
     `;
@@ -260,7 +265,7 @@ async function obtenerPedidoPorId(req, res) {
         const idAutenticado = Number(req.usuario.id_user);
 
         // Restricción de acceso: solo el dueño del pedido o un Administrador puede ver el detalle
-        if (rolUsuario !== 1 && Number(pedido.id_user) !== idAutenticado) {
+        if (rolUsuario !== 1 && rolUsuario !== 4 && Number(pedido.id_user) !== idAutenticado) {
             return res.status(403).json({
                 error: 'No tienes permiso para ver el detalle de un pedido de otro usuario'
             });
@@ -284,7 +289,8 @@ async function actualizarEstadoPedido(req, res) {
     }
 
     try {
-        const resultado = await grupoConexiones.query(
+        const actualRes = await grupoConexiones.query('SELECT estado FROM pedido WHERE id_pedido = $1', [id]); if (actualRes.rows.length === 0) return res.status(404).json({ error: 'Solicitud no encontrada' }); const estadoActual = actualRes.rows[0].estado; const TRANSICIONES = { 'Pendiente': ['En preparación', 'Enviado', 'Cancelado'], 'En preparación': ['Enviado', 'Entregado', 'Cancelado'], 'Enviado': ['Entregado', 'Cancelado'], 'Entregado': [], 'Cancelado': [] }; if (estadoActual !== estado && (TRANSICIONES[estadoActual] || []).includes(estado) === false) return res.status(409).json({ error: 'Transición de estado no permitida: de ' + estadoActual + ' a ' + estado });
+    const resultado = await grupoConexiones.query(
             'UPDATE pedido SET estado = $1 WHERE id_pedido = $2 RETURNING id_pedido, numero_orden, estado',
             [estado, id]
         );
@@ -303,7 +309,10 @@ async function actualizarEstadoPedido(req, res) {
     }
 }
        
+async function obtenerReportes(req, res) { try { const rResumen = await grupoConexiones.query("SELECT COUNT(*)::int AS total_pedidos, COALESCE(SUM(CASE WHEN estado <> 'Cancelado' THEN total ELSE 0 END), 0)::numeric AS ventas_totales, COALESCE(AVG(CASE WHEN estado <> 'Cancelado' THEN total END), 0)::numeric AS ticket_promedio, COUNT(*) FILTER (WHERE estado = 'Cancelado')::int AS pedidos_cancelados, COALESCE(SUM(CASE WHEN estado <> 'Cancelado' THEN descuento_aplicado ELSE 0 END), 0)::numeric AS total_descuentos FROM pedido"); const rEstados = await grupoConexiones.query("SELECT estado, COUNT(*)::int AS cantidad, COALESCE(SUM(total), 0)::numeric AS monto FROM pedido GROUP BY estado ORDER BY cantidad DESC"); const rTop = await grupoConexiones.query("SELECT pr.id, pr.codigo, pr.nombre, SUM(dp.cantidad)::int AS unidades_vendidas, COALESCE(SUM(dp.subtotal_linea), 0)::numeric AS ingresos FROM detalle_pedido dp INNER JOIN producto pr ON dp.id_producto = pr.id INNER JOIN pedido p ON dp.id_pedido = p.id_pedido WHERE p.estado <> 'Cancelado' GROUP BY pr.id, pr.codigo, pr.nombre ORDER BY unidades_vendidas DESC LIMIT 5"); const rCrit = await grupoConexiones.query("SELECT COUNT(*)::int AS productos_criticos FROM producto WHERE stock <= stockminimo"); return res.status(200).json({ resumen: { ...rResumen.rows[0], productos_criticos: rCrit.rows[0].productos_criticos }, por_estado: rEstados.rows, productos_mas_vendidos: rTop.rows }); } catch (error) { console.error('Error al generar reportes:', error.message); return res.status(500).json({ error: 'Error interno al generar reportes' }); } }
+
 module.exports = {
+  obtenerReportes,
     crearPedido,
     listarTodosLosPedidos,
     listarMisPedidos,

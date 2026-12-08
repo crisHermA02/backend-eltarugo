@@ -148,6 +148,7 @@ const swaggerDocument = {
         },
       },
     },
+    '/auth/me': { get: { tags: ['Auth'], summary: 'Perfil del usuario autenticado', security: [{ bearerAuth: [] }], responses: { 200: { description: 'OK' }, 401: { description: 'No autorizado' } } } },
     '/usuarios': {
       get: {
         tags: ['Usuarios'],
@@ -345,6 +346,7 @@ const swaggerDocument = {
         },
       },
     },
+    '/productos/criticos': { get: { tags: ['Productos'], summary: 'Listar productos con stock crítico', security: [{ bearerAuth: [] }], responses: { 200: { description: 'OK' }, 403: { description: 'Prohibido' } } } },
     '/productos/{id}': {
       get: {
         tags: ['Catálogo'],
@@ -437,6 +439,7 @@ const swaggerDocument = {
         },
       },
     },
+    '/pedidos/reportes': { get: { tags: ['Pedidos'], summary: 'Obtener reportes de ventas y pedidos', security: [{ bearerAuth: [] }], responses: { 200: { description: 'OK' }, 403: { description: 'Prohibido' } } } },
     '/pedidos/{id}': {
       get: {
         tags: ['Pedidos'],

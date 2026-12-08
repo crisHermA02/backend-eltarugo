@@ -22,6 +22,7 @@ const obtenerRolNumerico = (usuario) => {
   if (valor === 'Administrador') return 1;
   if (valor === 'Cliente') return 2;
   if (valor === 'Contratista') return 3;
+  if (valor === 'Vendedor') return 4;
   return Number(valor);
 };
 
@@ -55,6 +56,8 @@ const esAdmin = (req, res, next) => {
 
 const esContratistaOAdmin = permitirRoles(1, 3);
 
+const esVendedorOAdmin = permitirRoles(1, 4);
+
 const esMismoUsuarioOAdmin = (req, res, next) => {
   const idSolicitado = parseInt(req.params.id, 10);
   if (Number.isNaN(idSolicitado)) {
@@ -71,4 +74,4 @@ const esMismoUsuarioOAdmin = (req, res, next) => {
   next();
 };
 
-module.exports = { verificarToken, esAdmin, esContratistaOAdmin, permitirRoles, esMismoUsuarioOAdmin };
+module.exports = { verificarToken, esAdmin, esContratistaOAdmin, permitirRoles, esVendedorOAdmin, esMismoUsuarioOAdmin };
