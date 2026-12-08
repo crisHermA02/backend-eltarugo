@@ -91,7 +91,7 @@ async function crearProducto(req, res) {
     const precioVentaFinal = Number(precioventa ?? precio);
     const precioCompraFinal = Number(preciocompra ?? Math.round(precioVentaFinal * 0.6));
     const stockFinal = Number(stock ?? 0);
-    const stockMinFinal = Number(stockminimo ?? 5);
+    const stockMinFinal = Number(stockminimo ?? 5); if (stockFinal < 0 || stockMinFinal < 0 || precioVentaFinal < 0) return res.status(400).json({ error: "Stock y precios no pueden ser negativos" });
 
     const query = `
       INSERT INTO producto (
@@ -150,7 +150,8 @@ async function actualizarProducto(req, res) {
       imagen
     } = req.body;
 
-    const catFinal = (id_categoria !== undefined || (categoria !== undefined && !isNaN(categoria)))
+    if ((stock !== undefined && Number(stock) < 0) || (stockminimo !== undefined && Number(stockminimo) < 0) || (precioventa !== undefined && Number(precioventa) < 0) || (precio !== undefined && Number(precio) < 0)) return res.status(400).json({ error: "Stock y precios no pueden ser negativos" });
+  const catFinal = (id_categoria !== undefined || (categoria !== undefined && !isNaN(categoria)))
       ? parseInt(id_categoria ?? categoria, 10)
       : null;
     const subcatFinal = subcategoria !== undefined && !isNaN(subcategoria)
@@ -231,7 +232,10 @@ async function eliminarProducto(req, res) {
   }
 }
 
+async function listarProductosCriticos(req, res) { try { const q = "SELECT p.id, p.codigo, p.categoria AS id_categoria, COALESCE(c.nombre_categoria, 'General') AS categoria, p.subcategoria AS id_subcategoria, COALESCE(s.nombre_subcategoria, 'General') AS subcategoria, p.nombre, p.descripcion, p.marca, p.unidad, p.preciocompra, p.precioventa AS precio, p.precioventa, p.stock, p.stockminimo, p.imagen FROM producto p LEFT JOIN categoria c ON p.categoria = c.id_categoria LEFT JOIN subcategoria s ON p.subcategoria = s.id_subcategoria WHERE p.stock <= p.stockminimo ORDER BY p.stock ASC, p.id ASC"; const r = await grupoConexiones.query(q); res.status(200).json(r.rows); } catch (e) { res.status(500).json({ error: "Error interno al listar productos criticos" }); } }
+
 module.exports = {
+  listarProductosCriticos,
   listarProductos,
   obtenerProductoPorId,
   crearProducto,

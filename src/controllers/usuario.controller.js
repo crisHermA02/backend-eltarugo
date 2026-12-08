@@ -2,14 +2,14 @@ const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const grupoConexiones = require('../config/db');
 
-const COLUMNAS_SEGURAS = 'id_user, email, nombre_user, rut_user, telefono_user, fecha_registro, id_rol';
+const COLUMNAS_SEGURAS = 'id_user, email, nombre_user, rut_user, telefono_user, fecha_registro, id_rol, activo';
 
 async function listarUsuarios(peticion, respuesta) {
   try {
     const consultaSql = `
       SELECT ${COLUMNAS_SEGURAS}
       FROM users 
-      WHERE id_rol IN (1, 2, 3) 
+      WHERE id_rol IN (1, 2, 3, 4) 
       ORDER BY id_user ASC
     `;
     const resultado = await grupoConexiones.query(consultaSql);
@@ -40,7 +40,7 @@ const crearUsuario = async (req, res) => {
       if (!isNaN(rolRecibido)) {
         id_rol = parseInt(rolRecibido);
       } else {
-        const mapaRoles = { Administrador: 1, Cliente: 2, Contratista: 3 };
+        const mapaRoles = { Administrador: 1, Cliente: 2, Contratista: 3, Vendedor: 4 };
         id_rol = mapaRoles[rolRecibido] || 2;
       }
     }
@@ -111,11 +111,12 @@ const modificarUsuario = async (req, res) => {
       if (!isNaN(rolRecibido)) {
         id_rol = parseInt(rolRecibido);
       } else {
-        const mapaRoles = { Administrador: 1, Cliente: 2, Contratista: 3 };
+        const mapaRoles = { Administrador: 1, Cliente: 2, Contratista: 3, Vendedor: 4 };
         id_rol = mapaRoles[rolRecibido] || null;
       }
     }
 
+    const activoRecibido = esAdministrador && typeof req.body.activo === "boolean" ? req.body.activo : null;
     const nuevoHash = contrasenaRecibida && contrasenaRecibida.trim() !== ''
       ? await bcrypt.hash(contrasenaRecibida.trim(), 10)
       : null;
@@ -127,8 +128,8 @@ const modificarUsuario = async (req, res) => {
         email = COALESCE($2, email),
         telefono_user = COALESCE($3, telefono_user),
         id_rol = COALESCE($4, id_rol),
-        hash_contrasena = COALESCE($5, hash_contrasena)
-      WHERE id_user = $6 
+        hash_contrasena = COALESCE($5, hash_contrasena), activo = COALESCE($6, activo)
+      WHERE id_user = $7 
       RETURNING ${COLUMNAS_SEGURAS}
     `;
     const resultadoUser = await grupoConexiones.query(queryUser, [
@@ -136,8 +137,7 @@ const modificarUsuario = async (req, res) => {
       email,
       telefono_user,
       id_rol,
-      nuevoHash,
-      id
+      nuevoHash, activoRecibido, id
     ]);
 
     if (resultadoUser.rows.length === 0) {
@@ -212,4 +212,5 @@ async function eliminarUsuario(peticion, respuesta) {
   }
 }
 
-module.exports = { listarUsuarios, crearUsuario, modificarUsuario, eliminarUsuario };
+async function obtenerUsuarioPorId(req, res) { try { const r = await grupoConexiones.query("SELECT " + COLUMNAS_SEGURAS + " FROM users WHERE id_user = $1", [req.params.id]); if (r.rows.length === 0) return res.status(404).json({ error: "Usuario no encontrado" }); res.status(200).json(r.rows[0]); } catch (e) { res.status(500).json({ error: "Error interno al consultar usuario" }); } }
+module.exports = { listarUsuarios, obtenerUsuarioPorId, crearUsuario, modificarUsuario, eliminarUsuario };

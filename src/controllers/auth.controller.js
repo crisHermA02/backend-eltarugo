@@ -2,7 +2,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const grupoConexiones = require('../config/db');
 
-const ROLES_REGISTRO_PERMITIDOS = [2, 3];
+const ROLES_REGISTRO_PERMITIDOS = [2];
 
 async function registrarUsuario(peticion, respuesta) {
     const { email, nombre_user, contrasena, rut_user, telefono_user, id_rol } = peticion.body;
@@ -18,15 +18,15 @@ async function registrarUsuario(peticion, respuesta) {
             ? Number(id_rol)
             : 2;
 
-    if (rolSolicitado === 1) {
+    if ([1, 3, 4].includes(rolSolicitado)) {
         return respuesta.status(403).json({
-            error: 'No está permitido registrarse como Administrador'
+            error: 'El registro público solo permite Cliente; otros roles los asigna el Admin'
         });
     }
 
     if (!ROLES_REGISTRO_PERMITIDOS.includes(rolSolicitado)) {
         return respuesta.status(400).json({
-            error: 'Rol inválido. Solo se permite Cliente (2) o Contratista (3)'
+            error: 'Rol inválido. Solo se permite registro como Cliente (2)'
         });
     }
 
@@ -96,7 +96,7 @@ async function iniciarSesion(peticion, respuesta) {
     try {
         const resultado = await grupoConexiones.query(
             `SELECT u.id_user, u.email, u.nombre_user, u.hash_contrasena,
-                    u.rut_user, u.telefono_user, u.id_rol, r.nombre_rol
+                    u.rut_user, u.telefono_user, u.id_rol, u.activo, r.nombre_rol
              FROM users u
              LEFT JOIN roles r ON u.id_rol = r.id_rol
              WHERE LOWER(u.email) = LOWER($1)`,
@@ -107,7 +107,7 @@ async function iniciarSesion(peticion, respuesta) {
             return respuesta.status(401).json({ error: 'Credenciales inválidas' });
         }
 
-        const usuario = resultado.rows[0];
+        const usuario = resultado.rows[0]; if (usuario.activo === false) return respuesta.status(403).json({ error: "Cuenta desactivada" });
         const claveValida = await bcrypt.compare(contrasena, usuario.hash_contrasena);
 
         if (!claveValida) {
@@ -117,7 +117,7 @@ async function iniciarSesion(peticion, respuesta) {
         const token = jwt.sign(
             {
                 id_user: usuario.id_user,
-                id_rol: usuario.id_rol,
+                id_rol: usuario.id_rol, activo: usuario.activo,
                 nombre_rol: usuario.nombre_rol,
                 email: usuario.email
             },
@@ -155,7 +155,7 @@ async function obtenerPerfil(peticion, respuesta) {
 
         const resultado = await grupoConexiones.query(
             `SELECT u.id_user, u.email, u.nombre_user, u.rut_user,
-                    u.telefono_user, u.fecha_registro, u.id_rol, r.nombre_rol
+                    u.telefono_user, u.fecha_registro, u.id_rol, u.activo, r.nombre_rol
              FROM users u
              LEFT JOIN roles r ON u.id_rol = r.id_rol
              WHERE u.id_user = $1`,
@@ -166,7 +166,7 @@ async function obtenerPerfil(peticion, respuesta) {
             return respuesta.status(404).json({ error: 'Usuario no encontrado' });
         }
 
-        const u = resultado.rows[0];
+        const u = resultado.rows[0]; if (u.activo === false) return respuesta.status(403).json({ error: "Cuenta desactivada" });
         respuesta.status(200).json({
             usuario: {
                 ...u,
