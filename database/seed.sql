@@ -2,7 +2,6 @@
 -- PostgreSQL database dump
 --
 
-\restrict UuOAIV3hNFcRhmJWooZdNpE8GW9jht2Xu9Y5gP10oJHnJNwctEqNq830ctL2k3j
 
 -- Dumped from database version 18.3
 -- Dumped by pg_dump version 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
@@ -10,7 +9,6 @@
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
-SET transaction_timeout = 0;
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
 SELECT pg_catalog.set_config('search_path', '', false);
@@ -18,6 +16,16 @@ SET check_function_bodies = false;
 SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
+
+--
+-- Data for Name: roles; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.roles VALUES (1, 'Administrador');
+INSERT INTO public.roles VALUES (2, 'Cliente');
+INSERT INTO public.roles VALUES (3, 'Contratista');
+INSERT INTO public.roles VALUES (4, 'Vendedor');
+
 
 --
 -- Data for Name: users; Type: TABLE DATA; Schema: public; Owner: -
@@ -95,16 +103,6 @@ INSERT INTO public.producto VALUES (5, 'ELE001', 4, 5, 'Cable Eléctrico 2.5 mm 
 -- Data for Name: pago; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-
-
---
--- Data for Name: roles; Type: TABLE DATA; Schema: public; Owner: -
---
-
-INSERT INTO public.roles VALUES (1, 'Administrador');
-INSERT INTO public.roles VALUES (2, 'Cliente');
-INSERT INTO public.roles VALUES (3, 'Contratista');
-INSERT INTO public.roles VALUES (4, 'Vendedor');
 
 
 --
@@ -188,5 +186,4 @@ SELECT pg_catalog.setval('public.users_id_user_seq', 11, true);
 -- PostgreSQL database dump complete
 --
 
-\unrestrict UuOAIV3hNFcRhmJWooZdNpE8GW9jht2Xu9Y5gP10oJHnJNwctEqNq830ctL2k3j
 
