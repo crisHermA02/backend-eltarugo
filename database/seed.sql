@@ -185,5 +185,3 @@ SELECT pg_catalog.setval('public.users_id_user_seq', 11, true);
 --
 -- PostgreSQL database dump complete
 --
-
-
