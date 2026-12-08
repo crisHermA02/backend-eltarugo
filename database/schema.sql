@@ -2,7 +2,6 @@
 -- PostgreSQL database dump
 --
 
-\restrict X7y2HC5KocgZBu28lCt76ZHkUPWN5dhjpkeDeGXN27juWkmWhfboqaEOkbd9tYR
 
 -- Dumped from database version 18.3
 -- Dumped by pg_dump version 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
@@ -10,7 +9,6 @@
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
-SET transaction_timeout = 0;
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
 SELECT pg_catalog.set_config('search_path', '', false);
@@ -378,7 +376,7 @@ CREATE TABLE public.users (
     rut_user character varying(20),
     telefono_user character varying(30),
     fecha_registro date DEFAULT CURRENT_DATE,
-    id_rol integer DEFAULT 1,
+    id_rol integer DEFAULT 2,
     activo boolean DEFAULT true NOT NULL
 );
 
@@ -700,5 +698,7 @@ ALTER TABLE ONLY public.subcategoria
 -- PostgreSQL database dump complete
 --
 
-\unrestrict X7y2HC5KocgZBu28lCt76ZHkUPWN5dhjpkeDeGXN27juWkmWhfboqaEOkbd9tYR
 
+
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT users_id_rol_fkey FOREIGN KEY (id_rol) REFERENCES public.roles(id_rol);
