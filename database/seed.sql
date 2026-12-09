@@ -36,13 +36,6 @@ INSERT INTO public.users VALUES (9, 'cliente@eltarugo.cl', 'Cliente Prueba', '$2
 INSERT INTO public.users VALUES (10, 'contratista@eltarugo.cl', 'Constructora Norte Ltda', '$2b$10$nBiM0bb4PtvyCY8EgUCPle/zuZS3hMqHvr/M1uWfU8lptsP5vRcPG', '76.333.333-3', '+56933333333', '2026-12-07', 3, true);
 INSERT INTO public.users VALUES (11, 'vendedor@eltarugo.cl', 'Vendedor Mostrador', '$2b$10$n/HDWfXijjtY4mV0BiOVkuK91mkja3xb.78mrsEpxMA.friRBwQB.', '44.444.444-4', '+56944444444', '2026-12-07', 4, true);
 
-
---
--- Data for Name: carrito; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
 --
 -- Data for Name: categoria; Type: TABLE DATA; Schema: public; Owner: -
 --
@@ -73,36 +66,6 @@ INSERT INTO public.producto VALUES (2, 'HER002', 2, 2, 'Taladro Percutor 650W', 
 INSERT INTO public.producto VALUES (3, 'GAS001', 3, 3, 'Llave de Paso 1/2 pulgada', 'Válvula de bola en bronce', 'Nibsa', 'unidad', 4500.00, 7990.00, 18, 5, true, NULL);
 INSERT INTO public.producto VALUES (4, 'HER001', 2, 4, 'Martillo Carpintero 16 oz', 'Mango ergonómico fibra de vidrio', 'Stanley', 'unidad', 6500.00, 9990.00, 25, 5, true, NULL);
 INSERT INTO public.producto VALUES (5, 'ELE001', 4, 5, 'Cable Eléctrico 2.5 mm 100m', 'Rollo de cobre aislado THHN', 'Cocesa', 'rollo', 28000.00, 39990.00, 2, 4, true, NULL);
-
-
---
--- Data for Name: carrito_item; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: direccion; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: pedido; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: detalle_pedido; Type: TABLE DATA; Schema: public; Owner: -
---
-
-
-
---
--- Data for Name: pago; Type: TABLE DATA; Schema: public; Owner: -
---
-
 
 
 --
@@ -180,8 +143,3 @@ SELECT pg_catalog.setval('public.subcategoria_id_subcategoria_seq', 5, true);
 --
 
 SELECT pg_catalog.setval('public.users_id_user_seq', 11, true);
-
-
---
--- PostgreSQL database dump complete
---
