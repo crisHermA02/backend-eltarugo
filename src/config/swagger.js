@@ -7,10 +7,8 @@ const swaggerDocument = {
       'Documentación oficial de la API REST v1 de Ferretería El Tarugo (Autenticación JWT, Roles Cliente/Contratista/Administrador, Usuarios, Catálogo CRUD y Pedidos transaccionales en PostgreSQL).',
   },
   servers: [
-    ...(process.env.URL_FRONTEND
-      ? [{ url: `${process.env.URL_FRONTEND.replace(/\/$/, '')}/api/v1`, description: 'Servidor EC2 (v1)' }]
-      : []),
-    { url: 'http://localhost:3000/api/v1', description: 'Servidor Local (v1)' },
+    { url: '/api/v1', description: 'Servidor actual (EC2 / Local v1)' },
+    { url: '/api', description: 'Servidor actual (compatibilidad /api)' },
   ],
   components: {
     securitySchemes: {
