@@ -40,15 +40,38 @@ La documentación interactiva de todos los endpoints (Autenticación, Usuarios, 
 1. Clonar el repositorio e instalar dependencias:
    ```bash
    npm install
+   ```
+2. Reconstruir la base de datos (vacía) con los scripts versionados:
+   ```bash
+   createdb tarugo
+   psql -d tarugo -v ON_ERROR_STOP=1 -f database/schema.sql
+   psql -d tarugo -v ON_ERROR_STOP=1 -f database/seed.sql
+   ```
+   El seed solo contiene datos de prueba. Si la base **ya existe**, ejecutar únicamente `database/migracion_001.sql`.
+3. Crear el archivo `.env`:
+   ```
+   DB_HOST=
+   DB_PORT=5432
+   DB_NAME=
+   DB_USER=
+   DB_PASSWORD=
+   JWT_SECRET=
+   PUERTO=3000
+   ```
+4. Iniciar la API:
+   ```bash
+   npm start
+   ```
 
-### EJEMPLO DE .env:
-- DB_HOST=
-- DB_PORT=5432
-- DB_NAME=
-- DB_USER=
-- DB_PASSWORD=
-- JWT_SECRET=
-- PUERTO=3000
+### Reglas de negocio
+- El registro público siempre crea cuentas **Cliente**; solo un Administrador cambia roles.
+- Un pedido sin stock suficiente responde **409**.
+- Estados: `En preparación` → `Enviado` / `Entregado` / `Cancelado`; `Enviado` → `Entregado` / `Cancelado`. `Entregado` y `Cancelado` son finales.
+- Al cancelar un pedido se repone el stock.
+- Un cambio de rol o la desactivación de una cuenta se aplica de inmediato.
+
+### Revisión de contraseñas compartidas
+`database/verificar_hashes.sql` debe devolver 0 filas.
 
 ## Gestión de categorías
 
@@ -62,3 +85,4 @@ La API administra las categorías existentes en la tabla `categoria` de PostgreS
 | DELETE | `/categorias/:id` | Administrador | Elimina una categoría únicamente si no tiene productos asociados. |
 
 Los endpoints de escritura requieren `Authorization: Bearer <token>`. Los nombres duplicados (ignorando mayúsculas/minúsculas) se rechazan con HTTP 409. Para eliminar una categoría con productos, primero hay que reasignar esos productos a otra categoría.
+
