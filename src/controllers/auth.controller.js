@@ -1,13 +1,14 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const grupoConexiones = require('../config/db');
+const { obtenerDireccionPerfil } = require('../utils/direccion');
 
 const ROLES_REGISTRO_PERMITIDOS = [2];
 
 async function registrarUsuario(peticion, respuesta) {
     const { email, nombre_user, contrasena, rut_user, telefono_user, id_rol } = peticion.body;
 
-    if (!email || !nombre_user || !contrasena) {
+    if (![email, nombre_user, contrasena].every((v) => typeof v === 'string' && v.trim())) {
         return respuesta.status(400).json({
             error: 'Email, nombre y contraseña son obligatorios'
         });
@@ -31,11 +32,6 @@ async function registrarUsuario(peticion, respuesta) {
     }
 
     const rutLimpio = typeof rut_user === 'string' ? rut_user.trim() : '';
-    if (rolSolicitado === 3 && (!rutLimpio || rutLimpio.toLowerCase() === 'sin rut')) {
-        return respuesta.status(400).json({
-            error: 'El RUT es obligatorio para cuentas de Contratista'
-        });
-    }
 
     const emailLimpio = email.trim().toLowerCase();
     const nombreLimpio = nombre_user.trim();
@@ -72,7 +68,7 @@ async function registrarUsuario(peticion, respuesta) {
                 ...nuevoUsuario,
                 nombre: nuevoUsuario.nombre_user,
                 rol: nuevoUsuario.id_rol,
-                nombre_rol: nuevoUsuario.id_rol === 3 ? 'Contratista' : 'Cliente'
+                nombre_rol: 'Cliente'
             }
         });
     } catch (error) {
@@ -89,7 +85,7 @@ async function registrarUsuario(peticion, respuesta) {
 async function iniciarSesion(peticion, respuesta) {
     const { email, contrasena } = peticion.body;
 
-    if (!email || !contrasena) {
+    if (typeof email !== 'string' || typeof contrasena !== 'string' || !email || !contrasena) {
         return respuesta.status(400).json({ error: 'Email y contraseña son obligatorios' });
     }
 
@@ -170,6 +166,7 @@ async function obtenerPerfil(peticion, respuesta) {
         respuesta.status(200).json({
             usuario: {
                 ...u,
+                direccion: await obtenerDireccionPerfil(grupoConexiones, u.id_user),
                 nombre: u.nombre_user,
                 rol: u.id_rol
             }

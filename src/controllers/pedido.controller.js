@@ -1,8 +1,25 @@
+const crypto = require('crypto');
 const grupoConexiones = require('../config/db');
 
 const ESTADOS_VALIDOS = ['En preparación', 'Enviado', 'Entregado', 'Cancelado'];
 
 const DOCUMENTOS_VALIDOS = ['Boleta', 'Factura'];
+
+// Estados a los que se puede pasar desde cada estado actual
+const TRANSICIONES = {
+    'Pendiente': ['En preparación', 'Enviado', 'Cancelado'],
+    'En preparación': ['Enviado', 'Entregado', 'Cancelado'],
+    'Enviado': ['Entregado', 'Cancelado'],
+    'Entregado': [],
+    'Cancelado': []
+};
+
+class ErrorPedido extends Error {
+    constructor(mensaje, status = 400) {
+        super(mensaje);
+        this.status = status;
+    }
+}
 
 const DESCUENTO_CONTRATISTA = 0.10; // Esto es para el descueto que le dara un 10% a los contratistas
 
@@ -23,7 +40,7 @@ async function crearPedido(req, res) {
     if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ error: 'El pedido debe contener al menos un producto' });
     }
-    if (!direccion || !direccion.trim()) {
+    if (typeof direccion !== 'string' || !direccion.trim()) {
         return res.status(400).json({ error: 'La dirección de entrega es obligatoria' });
     }
 
@@ -38,6 +55,21 @@ async function crearPedido(req, res) {
         return res.status(403).json({
             error: 'Solo las cuentas con rol Contratista pueden solicitar Factura'
         });
+    }
+
+    if (typeof metodo_pago !== 'string' || metodo_pago.length > 30) {
+        return res.status(400).json({ error: 'Método de pago no válido' });
+    }
+
+    // Si un producto viene en varias líneas, se suman antes de revisar el stock
+    const cantidades = new Map();
+    for (const item of items) {
+        const idProducto = Number(item?.id_producto || item?.producto?.id);
+        const cantidad = Number(item?.cantidad);
+        if (!Number.isInteger(idProducto) || idProducto <= 0 || !Number.isInteger(cantidad) || cantidad <= 0) {
+            return res.status(400).json({ error: 'Ítem de pedido inválido' });
+        }
+        cantidades.set(idProducto, (cantidades.get(idProducto) || 0) + cantidad);
     }
 
     const cliente = await grupoConexiones.connect();
@@ -61,26 +93,20 @@ async function crearPedido(req, res) {
         let subtotal = 0;
         const lineasValidadas = [];
 
-        for (const item of items) {
-            const idProducto = Number(item.id_producto || item.producto?.id);
-            const cantidad = Number(item.cantidad);
-
-            if (!idProducto || cantidad <= 0) {
-                throw new Error('Ítem de pedido inválido');
-            }
-
+        // Orden fijo de bloqueo para evitar interbloqueos entre pedidos simultáneos
+        for (const [idProducto, cantidad] of [...cantidades].sort((a, b) => a[0] - b[0])) {
             const resProd = await cliente.query(
                 'SELECT id, nombre, precioventa, stock FROM producto WHERE id = $1 FOR UPDATE',
                 [idProducto]
             );
 
             if (resProd.rows.length === 0) {
-                throw new Error(`El producto con ID ${idProducto} no existe`);
+                throw new ErrorPedido(`El producto con ID ${idProducto} no existe`);
             }
 
             const prod = resProd.rows[0];
             if (prod.stock < cantidad) {
-                throw new Error(`Stock insuficiente para "${prod.nombre}" (disponible: ${prod.stock})`);
+                throw new ErrorPedido(`Stock insuficiente para "${prod.nombre}" (disponible: ${prod.stock})`, 409);
             }
 
             const precioUnitario = Number(prod.precioventa);
@@ -99,7 +125,7 @@ async function crearPedido(req, res) {
         const descuento_aplicado = esContratista ? Math.round(subtotal * DESCUENTO_CONTRATISTA) : 0;
         const costo_envio = 0;
         const total = subtotal - descuento_aplicado + costo_envio;
-        const numero_orden = `ORD-${Date.now().toString().slice(-6)}`;
+        const numero_orden = `ORD-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
         const resPedido = await cliente.query(
             `INSERT INTO pedido (
@@ -146,7 +172,10 @@ async function crearPedido(req, res) {
     } catch (error) {
         await cliente.query('ROLLBACK');
         console.error('Error al crear pedido:', error.message);
-        return res.status(/stock insuficiente/i.test(error.message || '') ? 409 : 400).json({ error: error.message || 'No se pudo procesar el pedido' });
+        if (error instanceof ErrorPedido) {
+            return res.status(error.status).json({ error: error.message });
+        }
+        return res.status(500).json({ error: 'No se pudo procesar el pedido' });
     } finally {
         cliente.release();
     }
@@ -279,36 +308,68 @@ async function obtenerPedidoPorId(req, res) {
 }
 
 async function actualizarEstadoPedido(req, res) {
-    const { id } = req.params;
+    const idPedido = Number(req.params.id);
     const { estado } = req.body;
 
+    if (!Number.isInteger(idPedido) || idPedido <= 0) {
+        return res.status(400).json({ error: 'ID de pedido inválido' });
+    }
     if (!ESTADOS_VALIDOS.includes(estado)) {
         return res.status(400).json({
             error: `Estado no válido. Opciones permitidas: ${ESTADOS_VALIDOS.join(', ')}`
         });
     }
 
-    try {
-        const actualRes = await grupoConexiones.query('SELECT estado FROM pedido WHERE id_pedido = $1', [id]); if (actualRes.rows.length === 0) return res.status(404).json({ error: 'Solicitud no encontrada' }); const estadoActual = actualRes.rows[0].estado; const TRANSICIONES = { 'Pendiente': ['En preparación', 'Enviado', 'Cancelado'], 'En preparación': ['Enviado', 'Entregado', 'Cancelado'], 'Enviado': ['Entregado', 'Cancelado'], 'Entregado': [], 'Cancelado': [] }; if (estadoActual !== estado && (TRANSICIONES[estadoActual] || []).includes(estado) === false) return res.status(409).json({ error: 'Transición de estado no permitida: de ' + estadoActual + ' a ' + estado });
-    const resultado = await grupoConexiones.query(
-            'UPDATE pedido SET estado = $1 WHERE id_pedido = $2 RETURNING id_pedido, numero_orden, estado',
-            [estado, id]
-        );
+    const cliente = await grupoConexiones.connect();
 
-        if (resultado.rows.length === 0) {
+    try {
+        await cliente.query('BEGIN');
+
+        // FOR UPDATE evita que dos cambios simultáneos devuelvan el stock dos veces
+        const actual = await cliente.query('SELECT estado FROM pedido WHERE id_pedido = $1 FOR UPDATE', [idPedido]);
+        if (actual.rows.length === 0) {
+            await cliente.query('ROLLBACK');
             return res.status(404).json({ error: 'Solicitud no encontrada' });
         }
+
+        const estadoActual = actual.rows[0].estado;
+        if (estadoActual !== estado && !(TRANSICIONES[estadoActual] || []).includes(estado)) {
+            await cliente.query('ROLLBACK');
+            return res.status(409).json({
+                error: `Transición de estado no permitida: de ${estadoActual} a ${estado}`
+            });
+        }
+
+        const resultado = await cliente.query(
+            'UPDATE pedido SET estado = $1 WHERE id_pedido = $2 RETURNING id_pedido, numero_orden, estado',
+            [estado, idPedido]
+        );
+
+        if (estado === 'Cancelado' && estadoActual !== 'Cancelado') {
+            await cliente.query(
+                `UPDATE producto SET stock = producto.stock + d.cantidad
+                 FROM (SELECT id_producto, SUM(cantidad) AS cantidad
+                       FROM detalle_pedido WHERE id_pedido = $1 GROUP BY id_producto) d
+                 WHERE producto.id = d.id_producto`,
+                [idPedido]
+            );
+        }
+
+        await cliente.query('COMMIT');
 
         return res.status(200).json({
             mensaje: 'Estado actualizado correctamente',
             pedido: resultado.rows[0]
         });
     } catch (error) {
+        await cliente.query('ROLLBACK');
         console.error('Error al actualizar estado del pedido:', error.message);
         return res.status(500).json({ error: 'Error interno al actualizar el estado' });
+    } finally {
+        cliente.release();
     }
 }
-       
+
 async function obtenerReportes(req, res) { try { const rResumen = await grupoConexiones.query("SELECT COUNT(*)::int AS total_pedidos, COALESCE(SUM(CASE WHEN estado <> 'Cancelado' THEN total ELSE 0 END), 0)::numeric AS ventas_totales, COALESCE(AVG(CASE WHEN estado <> 'Cancelado' THEN total END), 0)::numeric AS ticket_promedio, COUNT(*) FILTER (WHERE estado = 'Cancelado')::int AS pedidos_cancelados, COALESCE(SUM(CASE WHEN estado <> 'Cancelado' THEN descuento_aplicado ELSE 0 END), 0)::numeric AS total_descuentos FROM pedido"); const rEstados = await grupoConexiones.query("SELECT estado, COUNT(*)::int AS cantidad, COALESCE(SUM(total), 0)::numeric AS monto FROM pedido GROUP BY estado ORDER BY cantidad DESC"); const rTop = await grupoConexiones.query("SELECT pr.id, pr.codigo, pr.nombre, SUM(dp.cantidad)::int AS unidades_vendidas, COALESCE(SUM(dp.subtotal_linea), 0)::numeric AS ingresos FROM detalle_pedido dp INNER JOIN producto pr ON dp.id_producto = pr.id INNER JOIN pedido p ON dp.id_pedido = p.id_pedido WHERE p.estado <> 'Cancelado' GROUP BY pr.id, pr.codigo, pr.nombre ORDER BY unidades_vendidas DESC LIMIT 5"); const rCrit = await grupoConexiones.query("SELECT COUNT(*)::int AS productos_criticos FROM producto WHERE stock <= stockminimo"); return res.status(200).json({ resumen: { ...rResumen.rows[0], productos_criticos: rCrit.rows[0].productos_criticos }, por_estado: rEstados.rows, productos_mas_vendidos: rTop.rows }); } catch (error) { console.error('Error al generar reportes:', error.message); return res.status(500).json({ error: 'Error interno al generar reportes' }); } }
 
 module.exports = {
