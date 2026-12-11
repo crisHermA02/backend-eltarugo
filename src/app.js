@@ -12,6 +12,10 @@ const rutasCategorias = require('./routes/categoria.routes');
 const aplicacion = express();
 aplicacion.use(cors());
 aplicacion.use(express.json({ limit: '5mb' }));
+aplicacion.use((peticion, respuesta, siguiente) => {
+  peticion.body = peticion.body || {};
+  siguiente();
+});
 
 const rutasApi = express.Router();
 rutasApi.use('/auth', rutasAuth);
@@ -24,5 +28,14 @@ aplicacion.use('/api/v1', rutasApi);
 aplicacion.use('/api', rutasApi);
 aplicacion.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 aplicacion.use((peticion, respuesta) => respuesta.status(404).json({ error: 'Ruta no encontrada' }));
+
+aplicacion.use((error, peticion, respuesta, siguiente) => {
+  const estado = error.status || error.statusCode || 500;
+  if (estado >= 500) console.error('Error no controlado:', error);
+  const mensaje = error.type === 'entity.parse.failed'
+    ? 'El cuerpo de la petición no es un JSON válido'
+    : estado >= 500 ? 'Error interno del servidor' : error.message;
+  respuesta.status(estado).json({ error: mensaje });
+});
 
 module.exports = aplicacion;
