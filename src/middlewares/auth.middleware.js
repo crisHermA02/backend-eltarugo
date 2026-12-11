@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const grupoConexiones = require('../config/db');
 
 const verificarToken = (req, res, next) => {
   const authHeader = req.headers['authorization'];
@@ -8,12 +9,29 @@ const verificarToken = (req, res, next) => {
     return res.status(401).json({ error: 'No se proporcionó un token de autenticación', mensaje: 'No se proporcionó un token de autenticación' });
   }
 
-  jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
+  jwt.verify(token, process.env.JWT_SECRET, async (err, decoded) => {
     if (err) {
       return res.status(401).json({ error: 'Token inválido o expirado', mensaje: 'Token inválido o expirado' });
     }
-    req.usuario = decoded;
-    next();
+
+    try {
+      const resultado = await grupoConexiones.query(
+        'SELECT id_rol, activo FROM users WHERE id_user = $1',
+        [decoded.id_user]
+      );
+      const actual = resultado.rows[0];
+      if (!actual) {
+        return res.status(401).json({ error: 'La cuenta ya no existe', mensaje: 'La cuenta ya no existe' });
+      }
+      if (actual.activo === false) {
+        return res.status(403).json({ error: 'Cuenta desactivada', mensaje: 'Cuenta desactivada' });
+      }
+      req.usuario = { ...decoded, id_rol: actual.id_rol, activo: actual.activo };
+      next();
+    } catch (error) {
+      console.error('Error al validar la sesión:', error.message);
+      res.status(500).json({ error: 'Error interno al validar la sesión', mensaje: 'Error interno al validar la sesión' });
+    }
   });
 };
 

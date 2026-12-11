@@ -276,7 +276,7 @@ CREATE TABLE public.producto (
     stock integer DEFAULT 0,
     stockminimo integer DEFAULT 0,
     activo boolean DEFAULT true NOT NULL,
-    imagen_url text,
+    imagen text,
     CONSTRAINT producto_stock_check CHECK ((stock >= 0)),
     CONSTRAINT producto_stockminimo_check CHECK ((stockminimo >= 0))
 );
@@ -702,3 +702,9 @@ ALTER TABLE ONLY public.subcategoria
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_id_rol_fkey FOREIGN KEY (id_rol) REFERENCES public.roles(id_rol);
+
+--
+-- RUT unico (las cuentas sin RUT quedan fuera)
+--
+
+CREATE UNIQUE INDEX users_rut_unico ON public.users (rut_user) WHERE rut_user <> 'Sin RUT';

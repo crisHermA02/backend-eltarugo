@@ -1,8 +1,19 @@
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const grupoConexiones = require('../config/db');
+const { obtenerDireccionPerfil, guardarDireccionPerfil } = require('../utils/direccion');
 
 const COLUMNAS_SEGURAS = 'id_user, email, nombre_user, rut_user, telefono_user, fecha_registro, id_rol, activo';
+
+const MAPA_ROLES = { Administrador: 1, Cliente: 2, Contratista: 3, Vendedor: 4 };
+
+// Acepta el rol como número o por nombre; devuelve null si no existe
+const normalizarRol = (valor) => {
+  const rol = Object.hasOwn(MAPA_ROLES, valor) ? MAPA_ROLES[valor] : Number(valor);
+  return Object.values(MAPA_ROLES).includes(rol) ? rol : null;
+};
+
+const sonTextos = (...valores) => valores.every((v) => v === undefined || v === null || typeof v === 'string');
 
 async function listarUsuarios(peticion, respuesta) {
   try {
@@ -29,20 +40,18 @@ const crearUsuario = async (req, res) => {
     const direccion_user = req.body.direccion_user || req.body.direccion;
     const contrasenaRecibida = req.body.contrasena || req.body.password;
 
+    if (!sonTextos(nombre_user, email, rut_user, telefono_user, direccion_user, contrasenaRecibida)) {
+      return res.status(400).json({ error: 'Los datos del usuario deben ser texto' });
+    }
+
     if (!nombre_user || !email || !rut_user) {
       return res.status(400).json({ error: 'Nombre, correo y RUT son obligatorios' });
     }
 
     const rolRecibido = req.body.id_rol || req.body.rol;
-    let id_rol = 2;
-
-    if (rolRecibido) {
-      if (!isNaN(rolRecibido)) {
-        id_rol = parseInt(rolRecibido);
-      } else {
-        const mapaRoles = { Administrador: 1, Cliente: 2, Contratista: 3, Vendedor: 4 };
-        id_rol = mapaRoles[rolRecibido] || 2;
-      }
+    const id_rol = rolRecibido ? normalizarRol(rolRecibido) : 2;
+    if (id_rol === null) {
+      return res.status(400).json({ error: 'Rol inválido' });
     }
 
     const usoTemporal = !contrasenaRecibida || contrasenaRecibida.trim() === '';
@@ -64,19 +73,7 @@ const crearUsuario = async (req, res) => {
     ]);
     const nuevoUsuario = resultadoUser.rows[0];
 
-    if (direccion_user && direccion_user.trim() !== '') {
-      const partes = direccion_user.split(',').map(parte => parte.trim());
-      const alias = partes[0] || 'Principal';
-      const numero_calle = partes[1] || '';
-      const comuna = partes[2] || '';
-      const codigo_postal = partes[3] || '';
-
-      const queryDireccion = `
-        INSERT INTO Direccion (id_user, alias, numero_calle, comuna, codigo_postal) 
-        VALUES ($1, $2, $3, $4, $5)
-      `;
-      await grupoConexiones.query(queryDireccion, [nuevoUsuario.id_user, alias, numero_calle, comuna, codigo_postal]);
-    }
+    await guardarDireccionPerfil(grupoConexiones, nuevoUsuario.id_user, direccion_user);
 
     res.status(201).json({
       mensaje: 'Usuario creado exitosamente',
@@ -97,7 +94,7 @@ const modificarUsuario = async (req, res) => {
   try {
     const { id } = req.params;
     const nombre_user = req.body.nombre_user || req.body.nombre || null;
-    const email = req.body.email || req.body.correo || null;
+    let email = req.body.email || req.body.correo || null;
     const telefono_user = req.body.telefono_user || req.body.telefono || null;
     const direccion_user = req.body.direccion_user || req.body.direccion;
     const contrasenaRecibida = req.body.contrasena || req.body.password;
@@ -105,15 +102,14 @@ const modificarUsuario = async (req, res) => {
     const rolSolicitante = req.usuario?.id_rol || req.usuario?.rol;
     const esAdministrador = (rolSolicitante === 1 || rolSolicitante === 'Administrador');
     const rolRecibido = esAdministrador ? (req.body.id_rol || req.body.rol) : null;
-    let id_rol = null;
+    if (!sonTextos(nombre_user, email, telefono_user, direccion_user, contrasenaRecibida)) {
+      return res.status(400).json({ error: 'Los datos del usuario deben ser texto' });
+    }
+    if (email) email = email.trim().toLowerCase();
 
-    if (rolRecibido) {
-      if (!isNaN(rolRecibido)) {
-        id_rol = parseInt(rolRecibido);
-      } else {
-        const mapaRoles = { Administrador: 1, Cliente: 2, Contratista: 3, Vendedor: 4 };
-        id_rol = mapaRoles[rolRecibido] || null;
-      }
+    const id_rol = rolRecibido ? normalizarRol(rolRecibido) : null;
+    if (rolRecibido && id_rol === null) {
+      return res.status(400).json({ error: 'Rol inválido' });
     }
 
     const activoRecibido = esAdministrador && typeof req.body.activo === "boolean" ? req.body.activo : null;
@@ -144,19 +140,7 @@ const modificarUsuario = async (req, res) => {
       return res.status(404).json({ error: 'Usuario no encontrado' });
     }
 
-    if (direccion_user && direccion_user.trim() !== '') {
-      const partes = direccion_user.split(',').map(parte => parte.trim());
-      const alias = partes[0] || 'Principal';
-      const numero_calle = partes[1] || '';
-      const comuna = partes[2] || '';
-      const codigo_postal = partes[3] || '';
-
-      const queryDireccion = `
-        INSERT INTO Direccion (id_user, alias, numero_calle, comuna, codigo_postal) 
-        VALUES ($1, $2, $3, $4, $5)
-      `;
-      await grupoConexiones.query(queryDireccion, [id, alias, numero_calle, comuna, codigo_postal]);
-    }
+    await guardarDireccionPerfil(grupoConexiones, id, direccion_user);
 
     res.json({ 
       mensaje: 'Usuario actualizado exitosamente', 
@@ -164,6 +148,9 @@ const modificarUsuario = async (req, res) => {
     });
   } catch (error) {
     console.error('Error al modificar usuario:', error);
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'El correo ya se encuentra registrado' });
+    }
     res.status(500).json({ error: 'Error interno del servidor al actualizar' });
   }
 };
@@ -212,5 +199,24 @@ async function eliminarUsuario(peticion, respuesta) {
   }
 }
 
-async function obtenerUsuarioPorId(req, res) { try { const r = await grupoConexiones.query("SELECT " + COLUMNAS_SEGURAS + " FROM users WHERE id_user = $1", [req.params.id]); if (r.rows.length === 0) return res.status(404).json({ error: "Usuario no encontrado" }); res.status(200).json(r.rows[0]); } catch (e) { res.status(500).json({ error: "Error interno al consultar usuario" }); } }
+async function obtenerUsuarioPorId(req, res) {
+  try {
+    const resultado = await grupoConexiones.query(
+      `SELECT ${COLUMNAS_SEGURAS} FROM users WHERE id_user = $1`,
+      [req.params.id]
+    );
+    if (resultado.rows.length === 0) {
+      return res.status(404).json({ error: 'Usuario no encontrado' });
+    }
+    const usuario = resultado.rows[0];
+    res.status(200).json({
+      ...usuario,
+      direccion: await obtenerDireccionPerfil(grupoConexiones, usuario.id_user)
+    });
+  } catch (error) {
+    console.error('Error al consultar usuario:', error.message);
+    res.status(500).json({ error: 'Error interno al consultar usuario' });
+  }
+}
+
 module.exports = { listarUsuarios, obtenerUsuarioPorId, crearUsuario, modificarUsuario, eliminarUsuario };

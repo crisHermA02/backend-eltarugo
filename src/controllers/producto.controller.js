@@ -1,6 +1,20 @@
 const crypto = require('crypto');
 const grupoConexiones = require('../config/db');
 
+const esIdValido = (id) => /^[1-9]\d{0,8}$/.test(id);
+
+// Precios y stock: si vienen, deben ser números válidos y no negativos
+const hayNumeroInvalido = ({ precio, precioventa, preciocompra, stock, stockminimo }) =>
+  [precio, precioventa, preciocompra].some((v) => v !== undefined && v !== null && !(Number(v) >= 0 && Number.isFinite(Number(v))))
+  || [stock, stockminimo].some((v) => v !== undefined && v !== null && !(Number.isInteger(Number(v)) && Number(v) >= 0));
+
+// Errores de datos que vienen desde PostgreSQL
+const ERRORES_DE_DATOS = {
+  '23503': 'La categoría o subcategoría no existe',
+  '22001': 'Uno de los textos supera el largo permitido',
+  '22003': 'Uno de los números está fuera de rango'
+};
+
 async function listarProductos(req, res) {
   try {
     const query = `
@@ -30,13 +44,14 @@ async function listarProductos(req, res) {
     res.status(200).json(resultado.rows);
   } catch (error) {
     console.error('Error al listar productos:', error.message);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Error interno al listar productos' });
   }
 }
 
 async function obtenerProductoPorId(req, res) {
   try {
     const { id } = req.params;
+    if (!esIdValido(id)) return res.status(400).json({ error: 'ID de producto inválido' });
     const query = `
       SELECT 
         p.id, p.codigo, p.categoria AS id_categoria,
@@ -58,7 +73,7 @@ async function obtenerProductoPorId(req, res) {
     res.status(200).json(resultado.rows[0]);
   } catch (error) {
     console.error('Error al obtener producto:', error.message);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Error interno al obtener producto' });
   }
 }
 
@@ -81,7 +96,11 @@ async function crearProducto(req, res) {
       imagen
     } = req.body;
 
-    if (!nombre || (!precioventa && !precio)) {
+    if (hayNumeroInvalido(req.body)) {
+      return res.status(400).json({ error: 'Stock y precios deben ser números no negativos' });
+    }
+
+    if (typeof nombre !== 'string' || !nombre.trim() || (!precioventa && !precio)) {
       return res.status(400).json({ error: 'Nombre y precio de venta son obligatorios' });
     }
 
@@ -91,7 +110,7 @@ async function crearProducto(req, res) {
     const precioVentaFinal = Number(precioventa ?? precio);
     const precioCompraFinal = Number(preciocompra ?? Math.round(precioVentaFinal * 0.6));
     const stockFinal = Number(stock ?? 0);
-    const stockMinFinal = Number(stockminimo ?? 5); if (stockFinal < 0 || stockMinFinal < 0 || precioVentaFinal < 0) return res.status(400).json({ error: "Stock y precios no pueden ser negativos" });
+    const stockMinFinal = Number(stockminimo ?? 5);
 
     const query = `
       INSERT INTO producto (
@@ -126,6 +145,9 @@ async function crearProducto(req, res) {
     if (error.code === '23505') {
       return res.status(409).json({ error: 'El código de producto ya existe' });
     }
+    if (ERRORES_DE_DATOS[error.code]) {
+      return res.status(400).json({ error: ERRORES_DE_DATOS[error.code] });
+    }
     res.status(500).json({ error: 'Error interno al crear producto' });
   }
 }
@@ -150,8 +172,15 @@ async function actualizarProducto(req, res) {
       imagen
     } = req.body;
 
-    if ((stock !== undefined && Number(stock) < 0) || (stockminimo !== undefined && Number(stockminimo) < 0) || (precioventa !== undefined && Number(precioventa) < 0) || (precio !== undefined && Number(precio) < 0)) return res.status(400).json({ error: "Stock y precios no pueden ser negativos" });
-  const catFinal = (id_categoria !== undefined || (categoria !== undefined && !isNaN(categoria)))
+    if (!esIdValido(id)) return res.status(400).json({ error: 'ID de producto inválido' });
+    if (hayNumeroInvalido(req.body)) {
+      return res.status(400).json({ error: 'Stock y precios deben ser números no negativos' });
+    }
+    if (nombre !== undefined && nombre !== null && typeof nombre !== 'string') {
+      return res.status(400).json({ error: 'El nombre debe ser texto' });
+    }
+
+    const catFinal = (id_categoria !== undefined || (categoria !== undefined && !isNaN(categoria)))
       ? parseInt(id_categoria ?? categoria, 10)
       : null;
     const subcatFinal = subcategoria !== undefined && !isNaN(subcategoria)
@@ -206,6 +235,12 @@ async function actualizarProducto(req, res) {
     });
   } catch (error) {
     console.error('Error al actualizar producto:', error.message);
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'El código de producto ya existe' });
+    }
+    if (ERRORES_DE_DATOS[error.code]) {
+      return res.status(400).json({ error: ERRORES_DE_DATOS[error.code] });
+    }
     res.status(500).json({ error: 'Error interno al actualizar producto' });
   }
 }
@@ -213,6 +248,7 @@ async function actualizarProducto(req, res) {
 async function eliminarProducto(req, res) {
   try {
     const { id } = req.params;
+    if (!esIdValido(id)) return res.status(400).json({ error: 'ID de producto inválido' });
     const resultado = await grupoConexiones.query(
       'DELETE FROM producto WHERE id = \$1 RETURNING id',
       [id]
