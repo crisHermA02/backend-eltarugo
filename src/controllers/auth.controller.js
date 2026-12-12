@@ -3,7 +3,7 @@ const jwt = require('jsonwebtoken');
 const grupoConexiones = require('../config/db');
 const { obtenerDireccionPerfil } = require('../utils/direccion');
 
-const ROLES_REGISTRO_PERMITIDOS = [2];
+const ROLES_REGISTRO_PERMITIDOS = [2, 4, 5, 6];
 
 async function registrarUsuario(peticion, respuesta) {
     const { email, nombre_user, contrasena, rut_user, telefono_user, id_rol } = peticion.body;
@@ -19,7 +19,7 @@ async function registrarUsuario(peticion, respuesta) {
             ? Number(id_rol)
             : 2;
 
-    if ([1, 3, 4].includes(rolSolicitado)) {
+    if ([1, 3].includes(rolSolicitado)) {
         return respuesta.status(403).json({
             error: 'El registro público solo permite Cliente; otros roles los asigna el Admin'
         });
@@ -27,7 +27,7 @@ async function registrarUsuario(peticion, respuesta) {
 
     if (!ROLES_REGISTRO_PERMITIDOS.includes(rolSolicitado)) {
         return respuesta.status(400).json({
-            error: 'Rol inválido. Solo se permite registro como Cliente (2)'
+            error: 'Rol inválido para registro público'
         });
     }
 
@@ -68,7 +68,7 @@ async function registrarUsuario(peticion, respuesta) {
                 ...nuevoUsuario,
                 nombre: nuevoUsuario.nombre_user,
                 rol: nuevoUsuario.id_rol,
-                nombre_rol: 'Cliente'
+                nombre_rol: ({ 2: 'Cliente', 4: 'Estudiante', 5: 'Docente', 6: 'UTP' }[nuevoUsuario.id_rol] || 'Cliente')
             }
         });
     } catch (error) {
