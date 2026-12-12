@@ -46,4 +46,3 @@ aplicacion.use((error, peticion, respuesta, siguiente) => {
 });
 
 module.exports = aplicacion;
-EOF
