@@ -5,11 +5,15 @@ const swaggerUi = require('swagger-ui-express');
 const rutasAuth = require('./routes/auth.routes');
 const rutasUsuarios = require('./routes/usuario.routes');
 const rutasProductos = require('./routes/producto.routes');
+const rutasMedallas = require('./routes/medallas.routes');
+const rutasUserImg = require('./routes/usuarioImg.routes');
 const swaggerDocument = require('./config/swagger');
 const pedidoRoutes = require('./routes/pedido.routes');
 const rutasCategorias = require('./routes/categoria.routes');
+const ajustesRoutes = require('./routes/ajustes.route');
 
 const aplicacion = express();
+
 aplicacion.use(cors());
 aplicacion.use(express.json({ limit: '5mb' }));
 aplicacion.use((peticion, respuesta, siguiente) => {
@@ -22,7 +26,10 @@ rutasApi.use('/auth', rutasAuth);
 rutasApi.use('/usuarios', rutasUsuarios);
 rutasApi.use('/productos', rutasProductos);
 rutasApi.use('/categorias', rutasCategorias);
+rutasApi.use('/medallas', rutasMedallas);
+rutasApi.use('/user-img', rutasUserImg);
 rutasApi.use('/pedidos', pedidoRoutes);
+rutasApi.use('/usuarios', ajustesRoutes);
 
 aplicacion.use('/api/v1', rutasApi);
 aplicacion.use('/api', rutasApi);
@@ -39,3 +46,4 @@ aplicacion.use((error, peticion, respuesta, siguiente) => {
 });
 
 module.exports = aplicacion;
+EOF
