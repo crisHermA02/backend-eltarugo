@@ -7,7 +7,6 @@ const COLUMNAS_SEGURAS = 'id_user, email, nombre_user, rut_user, telefono_user, 
 
 const MAPA_ROLES = { Administrador: 1, Cliente: 2, Contratista: 3, Vendedor: 4 };
 
-// Acepta el rol como número o por nombre; devuelve null si no existe
 const normalizarRol = (valor) => {
   const rol = Object.hasOwn(MAPA_ROLES, valor) ? MAPA_ROLES[valor] : Number(valor);
   return Object.values(MAPA_ROLES).includes(rol) ? rol : null;
@@ -155,7 +154,6 @@ const modificarUsuario = async (req, res) => {
   }
 };
 
-// Ejecuta un DELETE solo si la tabla existe en esta base de datos.
 async function borrarSiExiste(cliente, tabla, consulta, parametros) {
   const existe = await cliente.query('SELECT to_regclass($1) AS tabla', [`public.${tabla}`]);
   if (existe.rows[0].tabla) {
@@ -181,9 +179,6 @@ async function eliminarUsuario(peticion, respuesta) {
     }
 
     await cliente.query('DELETE FROM Direccion WHERE id_user = $1', [id]);
-    // Datos propios del usuario. Estas tablas pueden no existir según el esquema de la base
-    // (schema.sql y respaldo_tarugo.sql difieren), por eso se borran solo si existen.
-    // medallas_usuario, user_img y ajustes_usuario ya se borran solas (ON DELETE CASCADE).
     await borrarSiExiste(
       cliente,
       'carrito_item',
