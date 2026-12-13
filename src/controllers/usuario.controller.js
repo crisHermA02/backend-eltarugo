@@ -7,6 +7,7 @@ const COLUMNAS_SEGURAS = 'id_user, email, nombre_user, rut_user, telefono_user, 
 
 const MAPA_ROLES = { Administrador: 1, Cliente: 2, Contratista: 3, Vendedor: 4 };
 
+// Acepta el rol como número o por nombre; devuelve null si no existe
 const normalizarRol = (valor) => {
   const rol = Object.hasOwn(MAPA_ROLES, valor) ? MAPA_ROLES[valor] : Number(valor);
   return Object.values(MAPA_ROLES).includes(rol) ? rol : null;
@@ -154,6 +155,14 @@ const modificarUsuario = async (req, res) => {
   }
 };
 
+// Ejecuta un DELETE solo si la tabla existe en esta base de datos.
+async function borrarSiExiste(cliente, tabla, consulta, parametros) {
+  const existe = await cliente.query('SELECT to_regclass($1) AS tabla', [`public.${tabla}`]);
+  if (existe.rows[0].tabla) {
+    await cliente.query(consulta, parametros);
+  }
+}
+
 async function eliminarUsuario(peticion, respuesta) {
   const { id } = peticion.params;
   const cliente = await grupoConexiones.connect();
@@ -172,14 +181,16 @@ async function eliminarUsuario(peticion, respuesta) {
     }
 
     await cliente.query('DELETE FROM Direccion WHERE id_user = $1', [id]);
-    // Datos propios del usuario que no tienen ON DELETE CASCADE hacia users
-    await cliente.query(
+    // Datos propios del usuario. Estas tablas pueden no existir según el esquema de la base
+    // (schema.sql y respaldo_tarugo.sql difieren), por eso se borran solo si existen.
+    // medallas_usuario, user_img y ajustes_usuario ya se borran solas (ON DELETE CASCADE).
+    await borrarSiExiste(
+      cliente,
+      'carrito_item',
       'DELETE FROM carrito_item WHERE id_carrito IN (SELECT id_carrito FROM carrito WHERE id_user = $1)',
       [id]
     );
-    await cliente.query('DELETE FROM carrito WHERE id_user = $1', [id]);
-    await cliente.query('DELETE FROM medallas_usuario WHERE id_user = $1', [id]);
-    await cliente.query('DELETE FROM user_img WHERE id_user = $1', [id]);
+    await borrarSiExiste(cliente, 'carrito', 'DELETE FROM carrito WHERE id_user = $1', [id]);
     const resultado = await cliente.query(
       'DELETE FROM users WHERE id_user = $1 RETURNING id_user',
       [id]
