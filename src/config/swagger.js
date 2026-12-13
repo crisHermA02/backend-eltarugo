@@ -1,28 +1,37 @@
 const texto = (example) => ({ type: 'string', example });
 const entero = (example) => ({ type: 'integer', example });
 const numero = (example) => ({ type: 'number', example });
+const booleano = (example) => ({ type: 'boolean', example });
 const ref = (nombre) => ({ $ref: `#/components/schemas/${nombre}` });
 const lista = (nombre) => ({ type: 'array', items: ref(nombre) });
 const objeto = (properties, required) => ({ type: 'object', ...(required && { required }), properties });
 const json = (schema) => ({ content: { 'application/json': { schema } } });
+
 const parametroId = { name: 'id', in: 'path', required: true, schema: { type: 'integer' } };
+const parametroIdUser = { name: 'id_user', in: 'path', required: true, schema: { type: 'integer' } };
 
 const CODIGOS = {
-  400: 'Datos inválidos',
+  400: 'Datos inválidos o campos obligatorios faltantes',
   401: 'Sin token, token inválido o expirado',
-  403: 'Sin permiso o cuenta desactivada',
-  404: 'No encontrado',
-  409: 'Conflicto',
-  500: 'Error interno'
+  403: 'Sin permiso, rol no permitido o cuenta desactivada',
+  404: 'Recurso no encontrado',
+  409: 'Conflicto (registro duplicado o transición no permitida)',
+  500: 'Error interno del servidor'
 };
 
-const operacion = (tag, summary, { acceso = null, conId = false, body, ok = [200, 'OK'], schema, errores = [] } = {}) => {
+const operacion = (
+  tag,
+  summary,
+  { acceso = null, conId = false, paramCustom = null, body, ok = [200, 'OK'], schema, errores = [] } = {}
+) => {
   const codigos = [...new Set([...(acceso ? [401, 403] : []), ...errores, 500])].sort();
+  const parameters = paramCustom ? [paramCustom] : conId ? [parametroId] : undefined;
+
   return {
     tags: [tag],
     summary,
     ...(acceso && { description: `Acceso: ${acceso}.`, security: [{ bearerAuth: [] }] }),
-    ...(conId && { parameters: [parametroId] }),
+    ...(parameters && { parameters }),
     ...(body && { requestBody: { required: true, ...json(body) } }),
     responses: {
       [ok[0]]: { description: ok[1], ...(schema && json(schema)) },
@@ -32,14 +41,18 @@ const operacion = (tag, summary, { acceso = null, conId = false, body, ok = [200
 };
 
 const SESION = 'cualquier usuario autenticado';
-const ADMIN = 'Administrador';
-const GESTION = 'Administrador o Vendedor';
+const ADMIN = 'Administrador (rol 1)';
+const GESTION = 'Administrador o Vendedor (roles 1, 4)';
 const PROPIO = 'el propio usuario o un Administrador';
 
-const credenciales = { email: texto('cliente@eltarugo.cl'), contrasena: texto('MiClave123') };
+const credenciales = {
+  email: texto('estudiante@mpaz.cl'),
+  contrasena: texto('MiClave123')
+};
+
 const datosUsuario = {
-  nombre_user: texto('Juan Pérez'),
-  email: texto('juan@email.cl'),
+  nombre_user: texto('Camila Soto'),
+  email: texto('camila@mpaz.cl'),
   telefono_user: texto('+56912345678'),
   direccion: texto('Casa, Los Montes 1232, Puente Alto, 8150000'),
   contrasena: texto('MiClave123')
@@ -48,28 +61,72 @@ const datosUsuario = {
 const swaggerDocument = {
   openapi: '3.0.0',
   info: {
-    title: 'API Ferretería El Tarugo',
-    version: '1.4.0',
+    title: 'API REST — ElTarugoWEB y MpazPro',
+    version: '2.0.0',
     description:
-      'API REST de Ferretería El Tarugo. Roles: 1 Administrador, 2 Cliente, 3 Contratista, 4 Vendedor. El token JWT dura 2 horas.'
+      'API REST unificada en Node.js + Express + PostgreSQL (AWS). Roles: 1 Administrador, 2 Cliente, 3 Contratista, 4 Vendedor / Estudiante, 5 Docente, 6 UTP. El token JWT expira en 2 horas.'
   },
   servers: [
     { url: '/api/v1', description: 'Servidor actual (v1)' },
     { url: '/api', description: 'Compatibilidad /api' }
   ],
   components: {
-    securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
+    securitySchemes: {
+      bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }
+    },
     schemas: {
       Usuario: objeto({
         id_user: entero(10),
-        email: texto('contratista@eltarugo.cl'),
-        nombre_user: texto('Constructora Norte Ltda'),
-        rut_user: texto('76.333.333-3'),
+        email: texto('camila@mpaz.cl'),
+        nombre_user: texto('Camila Soto'),
+        nombre: texto('Camila Soto'),
+        rut_user: texto('19.333.333-3'),
         telefono_user: texto('+56933333333'),
         fecha_registro: { type: 'string', format: 'date-time' },
-        id_rol: entero(3),
-        activo: { type: 'boolean' },
-        direccion: { type: 'string', nullable: true, description: 'Solo en /auth/me y GET /usuarios/{id}' }
+        id_rol: entero(4),
+        rol: entero(4),
+        nombre_rol: texto('Estudiante'),
+        activo: booleano(true),
+        direccion: { type: 'string', nullable: true, description: 'Incluido en GET /auth/me y GET /usuarios/{id}' }
+      }),
+      AjustesUsuario: objeto({
+        daltonismo: texto('NINGUNO'),
+        autismo: booleano(false),
+        miopia: booleano(true),
+        escalaFuente: numero(1.2),
+        lectorVozAlta: booleano(true)
+      }),
+      ImagenPerfilInput: objeto(
+        {
+          id_user: entero(10),
+          imagen_base64: texto('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQ...'),
+          mime_type: texto('image/jpeg')
+        },
+        ['id_user', 'imagen_base64']
+      ),
+      ImagenPerfil: objeto({
+        id_user: entero(10),
+        imagen_base64: texto('/9j/4AAQSkZJRgABAQAAAQ...'),
+        mime_type: texto('image/jpeg')
+      }),
+      MedallaInput: objeto(
+        {
+          id_user: entero(10),
+          materia: texto('HISTORIA'),
+          numero_leccion: entero(1),
+          id_pokemon: entero(25),
+          nombre_pokemon: texto('pikachu')
+        },
+        ['id_user', 'materia', 'numero_leccion', 'id_pokemon', 'nombre_pokemon']
+      ),
+      Medalla: objeto({
+        id_medalla: entero(1),
+        id_user: entero(10),
+        materia: texto('HISTORIA'),
+        numero_leccion: entero(1),
+        id_pokemon: entero(25),
+        nombre_pokemon: texto('pikachu'),
+        fecha_obtencion: { type: 'string', format: 'date-time' }
       }),
       Producto: objeto({
         id: entero(1),
@@ -103,13 +160,23 @@ const swaggerDocument = {
         unidad: texto('unidad'),
         imagen: texto('/img/productos/taladro.webp')
       }),
-      Categoria: objeto({ id_categoria: entero(2), nombre_categoria: texto('Herramientas'), cantidad_productos: entero(2) }),
-      PedidoInput: objeto({
-        items: { type: 'array', items: objeto({ id_producto: entero(1), cantidad: entero(2) }, ['id_producto', 'cantidad']) },
-        direccion: texto('Casa, Santa Adriana 1234, San Bernardo'),
-        tipo_documento: { type: 'string', enum: ['Boleta', 'Factura'], default: 'Boleta' },
-        metodo_pago: texto('Transferencia')
-      }, ['items', 'direccion']),
+      Categoria: objeto({
+        id_categoria: entero(2),
+        nombre_categoria: texto('Herramientas'),
+        cantidad_productos: entero(2)
+      }),
+      PedidoInput: objeto(
+        {
+          items: {
+            type: 'array',
+            items: objeto({ id_producto: entero(1), cantidad: entero(2) }, ['id_producto', 'cantidad'])
+          },
+          direccion: texto('Casa, Santa Adriana 1234, San Bernardo'),
+          tipo_documento: { type: 'string', enum: ['Boleta', 'Factura'], default: 'Boleta' },
+          metodo_pago: texto('Transferencia')
+        },
+        ['items', 'direccion']
+      ),
       Pedido: objeto({
         id_pedido: entero(1),
         numero_orden: texto('ORD-9F3A21BC'),
@@ -141,96 +208,212 @@ const swaggerDocument = {
     }
   },
   paths: {
+    // ================= AUTENTICACIÓN =================
     '/auth/registro': {
-      post: operacion('Autenticación', 'Registro público (el servidor asigna siempre el rol Cliente; pedir otro rol responde 403)', {
-        body: objeto(
-          { nombre_user: datosUsuario.nombre_user, ...credenciales, rut_user: texto('12.345.678-9'), telefono_user: datosUsuario.telefono_user },
-          ['nombre_user', 'email', 'contrasena']
-        ),
-        ok: [201, 'Usuario registrado'],
-        errores: [400, 403, 409]
-      })
+      post: operacion(
+        'Autenticación',
+        'Registro público (permite roles 2: Cliente, 4: Estudiante, 5: Docente, 6: UTP; roles 1 y 3 devuelven 403)',
+        {
+          body: objeto(
+            {
+              nombre_user: datosUsuario.nombre_user,
+              ...credenciales,
+              rut_user: texto('12.345.678-9'),
+              telefono_user: datosUsuario.telefono_user,
+              id_rol: entero(4)
+            },
+            ['nombre_user', 'email', 'contrasena']
+          ),
+          ok: [201, 'Usuario registrado exitosamente'],
+          errores: [400, 403, 409]
+        }
+      )
     },
     '/auth/login': {
-      post: operacion('Autenticación', 'Iniciar sesión y obtener token', {
+      post: operacion('Autenticación', 'Iniciar sesión y obtener token JWT', {
         body: objeto(credenciales, ['email', 'contrasena']),
-        ok: [200, 'Devuelve token y usuario'],
+        ok: [200, 'Devuelve token y datos del usuario'],
         errores: [400, 401, 403]
       })
     },
     '/auth/me': {
-      get: operacion('Autenticación', 'Perfil del usuario autenticado', {
-        acceso: SESION, schema: objeto({ usuario: ref('Usuario') }), errores: [404]
+      get: operacion('Autenticación', 'Obtener perfil del usuario autenticado', {
+        acceso: SESION,
+        schema: objeto({ usuario: ref('Usuario') }),
+        errores: [404]
       })
     },
+
+    // ================= USUARIOS =================
     '/usuarios': {
-      get: operacion('Usuarios', 'Listar usuarios', { acceso: ADMIN, schema: lista('Usuario') }),
-      post: operacion('Usuarios', 'Crear usuario (sin contraseña, se devuelve una temporal)', {
+      get: operacion('Usuarios', 'Listar usuarios (roles 1 al 4)', {
         acceso: ADMIN,
-        body: objeto({ ...datosUsuario, rut_user: texto('8.337.523-4'), id_rol: entero(3) }, ['nombre_user', 'email', 'rut_user']),
+        schema: lista('Usuario')
+      }),
+      post: operacion('Usuarios', 'Crear usuario (si no se envía contraseña, devuelve una temporal)', {
+        acceso: ADMIN,
+        body: objeto(
+          { ...datosUsuario, rut_user: texto('8.337.523-4'), id_rol: entero(3) },
+          ['nombre_user', 'email', 'rut_user']
+        ),
         ok: [201, 'Usuario creado'],
         errores: [400, 409]
       })
     },
     '/usuarios/{id}': {
       get: operacion('Usuarios', 'Obtener un usuario por ID', {
-        acceso: PROPIO, conId: true, schema: ref('Usuario'), errores: [400, 404]
+        acceso: PROPIO,
+        conId: true,
+        schema: ref('Usuario'),
+        errores: [400, 404]
       }),
-      put: operacion('Usuarios', 'Actualizar usuario (id_rol y activo solo los cambia un Administrador)', {
-        acceso: PROPIO, conId: true,
-        body: objeto({ ...datosUsuario, id_rol: entero(3), activo: { type: 'boolean' } }),
+      put: operacion('Usuarios', 'Actualizar usuario (id_rol y activo solo los modifica un Administrador)', {
+        acceso: PROPIO,
+        conId: true,
+        body: objeto({ ...datosUsuario, id_rol: entero(3), activo: booleano(true) }),
         errores: [400, 404, 409]
       }),
       delete: operacion('Usuarios', 'Eliminar usuario sin pedidos asociados', {
-        acceso: PROPIO, conId: true, errores: [400, 404, 409]
+        acceso: PROPIO,
+        conId: true,
+        errores: [400, 404, 409]
       })
     },
+
+    // ================= AJUSTES DE ACCESIBILIDAD (MPAZPRO) =================
+    '/usuarios/{id}/ajustes': {
+      get: operacion('Accesibilidad y Perfil', 'Obtener configuración JSONB de accesibilidad del usuario', {
+        conId: true,
+        schema: ref('AjustesUsuario'),
+        errores: [404]
+      }),
+      put: operacion('Accesibilidad y Perfil', 'Guardar o actualizar ajustes de accesibilidad (upsert JSONB)', {
+        conId: true,
+        body: ref('AjustesUsuario'),
+        schema: ref('AjustesUsuario')
+      })
+    },
+
+    // ================= FOTO DE PERFIL BASE64 (MPAZPRO) =================
+    '/user-img': {
+      post: operacion('Accesibilidad y Perfil', 'Subir o actualizar foto de perfil en Base64 (límite 5 MB)', {
+        body: ref('ImagenPerfilInput'),
+        ok: [200, 'Imagen guardada'],
+        errores: [400]
+      })
+    },
+    '/user-img/{id_user}': {
+      get: operacion('Accesibilidad y Perfil', 'Obtener foto de perfil Base64 de un usuario', {
+        paramCustom: parametroIdUser,
+        schema: ref('ImagenPerfil'),
+        errores: [404]
+      })
+    },
+
+    // ================= MEDALLAS Y POKÉAPI (MPAZPRO) =================
+    '/medallas/{id_user}': {
+      get: operacion('Gamificación y Medallas', 'Listar medallas Pokémon desbloqueadas por usuario', {
+        paramCustom: parametroIdUser,
+        schema: lista('Medalla')
+      })
+    },
+    '/medallas/desbloquear': {
+      post: operacion('Gamificación y Medallas', 'Registrar medalla desbloqueada al completar lección (idempotente)', {
+        body: ref('MedallaInput'),
+        ok: [201, 'Medalla desbloqueada (200 si ya existía)'],
+        errores: [400]
+      })
+    },
+
+    // ================= CATEGORÍAS =================
     '/categorias': {
       get: operacion('Categorías', 'Listar categorías con cantidad de productos', { schema: lista('Categoria') }),
       post: operacion('Categorías', 'Crear categoría', {
-        acceso: ADMIN, body: objeto({ nombre_categoria: texto('Pinturas') }, ['nombre_categoria']),
-        ok: [201, 'Categoría creada'], errores: [400, 409]
+        acceso: ADMIN,
+        body: objeto({ nombre_categoria: texto('Pinturas') }, ['nombre_categoria']),
+        ok: [201, 'Categoría creada'],
+        errores: [400, 409]
       })
     },
     '/categorias/{id}': {
       put: operacion('Categorías', 'Renombrar categoría', {
-        acceso: ADMIN, conId: true, body: objeto({ nombre_categoria: texto('Pinturas') }, ['nombre_categoria']),
+        acceso: ADMIN,
+        conId: true,
+        body: objeto({ nombre_categoria: texto('Pinturas') }, ['nombre_categoria']),
         errores: [400, 404, 409]
       }),
-      delete: operacion('Categorías', 'Eliminar categoría sin productos', { acceso: ADMIN, conId: true, errores: [400, 404, 409] })
+      delete: operacion('Categorías', 'Eliminar categoría sin productos', {
+        acceso: ADMIN,
+        conId: true,
+        errores: [400, 404, 409]
+      })
     },
+
+    // ================= CATÁLOGO =================
     '/productos': {
       get: operacion('Catálogo', 'Listar productos', { schema: lista('Producto') }),
       post: operacion('Catálogo', 'Crear producto (nombre y precio obligatorios)', {
-        acceso: GESTION, body: ref('ProductoInput'), ok: [201, 'Producto creado'], errores: [400, 409]
+        acceso: GESTION,
+        body: ref('ProductoInput'),
+        ok: [201, 'Producto creado'],
+        errores: [400, 409]
       })
     },
     '/productos/criticos': {
-      get: operacion('Catálogo', 'Ítems críticos (stock menor o igual al mínimo)', { acceso: GESTION, schema: lista('Producto') })
+      get: operacion('Catálogo', 'Ítems críticos (stock menor o igual al mínimo)', {
+        acceso: GESTION,
+        schema: lista('Producto')
+      })
     },
     '/productos/{id}': {
-      get: operacion('Catálogo', 'Detalle de un producto', { conId: true, schema: ref('Producto'), errores: [400, 404] }),
-      put: operacion('Catálogo', 'Actualizar producto', {
-        acceso: GESTION, conId: true, body: ref('ProductoInput'), errores: [400, 404, 409]
+      get: operacion('Catálogo', 'Detalle de un producto', {
+        conId: true,
+        schema: ref('Producto'),
+        errores: [400, 404]
       }),
-      delete: operacion('Catálogo', 'Eliminar producto sin pedidos asociados', { acceso: ADMIN, conId: true, errores: [400, 404, 409] })
+      put: operacion('Catálogo', 'Actualizar producto', {
+        acceso: GESTION,
+        conId: true,
+        body: ref('ProductoInput'),
+        errores: [400, 404, 409]
+      }),
+      delete: operacion('Catálogo', 'Eliminar producto sin pedidos asociados', {
+        acceso: ADMIN,
+        conId: true,
+        errores: [400, 404, 409]
+      })
     },
+
+    // ================= PEDIDOS =================
     '/pedidos': {
       post: operacion('Pedidos', 'Crear pedido (descuenta stock, 10% a Contratista; 409 si falta stock)', {
         acceso: `${SESION}; Factura solo Contratista o Administrador`,
-        body: ref('PedidoInput'), ok: [201, 'Pedido registrado'], errores: [400, 409]
+        body: ref('PedidoInput'),
+        ok: [201, 'Pedido registrado'],
+        errores: [400, 409]
       }),
-      get: operacion('Pedidos', 'Listar todos los pedidos', { acceso: GESTION, schema: lista('Pedido') })
+      get: operacion('Pedidos', 'Listar todos los pedidos', {
+        acceso: GESTION,
+        schema: lista('Pedido')
+      })
     },
     '/pedidos/mis-pedidos': {
-      get: operacion('Pedidos', 'Historial de pedidos del usuario autenticado', { acceso: SESION, schema: lista('Pedido') })
+      get: operacion('Pedidos', 'Historial de pedidos del usuario autenticado', {
+        acceso: SESION,
+        schema: lista('Pedido')
+      })
     },
     '/pedidos/reportes': {
-      get: operacion('Pedidos', 'Resumen de ventas, pedidos por estado y más vendidos', { acceso: GESTION })
+      get: operacion('Pedidos', 'Resumen de ventas, pedidos por estado y más vendidos', {
+        acceso: GESTION
+      })
     },
     '/pedidos/{id}': {
       get: operacion('Pedidos', 'Detalle de un pedido (datos del comprobante)', {
-        acceso: 'dueño del pedido, Administrador o Vendedor', conId: true, schema: ref('Pedido'), errores: [400, 404]
+        acceso: 'dueño del pedido, Administrador o Vendedor',
+        conId: true,
+        schema: ref('Pedido'),
+        errores: [400, 404]
       })
     },
     '/pedidos/{id}/estado': {
@@ -238,8 +421,12 @@ const swaggerDocument = {
         'Pedidos',
         'Cambiar estado. En preparación → Enviado/Entregado/Cancelado; Enviado → Entregado/Cancelado; Entregado y Cancelado son finales. Cancelar repone stock.',
         {
-          acceso: GESTION, conId: true,
-          body: objeto({ estado: { type: 'string', enum: ['En preparación', 'Enviado', 'Entregado', 'Cancelado'] } }, ['estado']),
+          acceso: GESTION,
+          conId: true,
+          body: objeto(
+            { estado: { type: 'string', enum: ['En preparación', 'Enviado', 'Entregado', 'Cancelado'] } },
+            ['estado']
+          ),
           errores: [400, 404, 409]
         }
       )
