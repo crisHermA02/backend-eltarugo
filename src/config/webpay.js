@@ -14,4 +14,4 @@ const webpayTx = new WebpayPlus.Transaction(
   )
 );
 
-module.exports = { webpayTx };
+module.exports = webpayTx;
