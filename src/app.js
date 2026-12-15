@@ -12,11 +12,13 @@ const pedidoRoutes = require('./routes/pedido.routes');
 const rutasCategorias = require('./routes/categoria.routes');
 const ajustesRoutes = require('./routes/ajustes.route');
 const rutasContacto = require('./routes/contacto.routes');
+const rutasWebpay = require('./routes/webpay.routes');
 
 const aplicacion = express();
 
 aplicacion.use(cors());
 aplicacion.use(express.json({ limit: '5mb' }));
+aplicacion.use(express.urlencoded({ extended: false }));
 aplicacion.use((peticion, respuesta, siguiente) => {
   peticion.body = peticion.body || {};
   siguiente();
@@ -32,6 +34,7 @@ rutasApi.use('/user-img', rutasUserImg);
 rutasApi.use('/pedidos', pedidoRoutes);
 rutasApi.use('/usuarios', ajustesRoutes);
 rutasApi.use('/contacto', rutasContacto);
+rutasApi.use('/webpay', rutasWebpay);
 
 aplicacion.use('/api/v1', rutasApi);
 aplicacion.use('/api', rutasApi);

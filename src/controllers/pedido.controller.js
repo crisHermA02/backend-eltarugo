@@ -1,12 +1,14 @@
 const crypto = require('crypto');
 const grupoConexiones = require('../config/db');
+const webpay = require('../config/webpay');
+const { cerrarSinPago } = require('../services/pago.service');
 
 const ESTADOS_VALIDOS = ['En preparación', 'Enviado', 'Entregado', 'Cancelado'];
 
 const DOCUMENTOS_VALIDOS = ['Boleta', 'Factura'];
 
 const TRANSICIONES = {
-    'Pendiente': ['En preparación', 'Enviado', 'Cancelado'],
+    'Pendiente': ['Cancelado'],
     'En preparación': ['Enviado', 'Entregado', 'Cancelado'],
     'Enviado': ['Entregado', 'Cancelado'],
     'Entregado': [],
@@ -32,7 +34,7 @@ function obtenerRolNumerico(usuario) {
 }
 
 async function crearPedido(req, res) {
-    const { items, direccion, tipo_documento = 'Boleta', metodo_pago = 'Transferencia' } = req.body;
+    const { items, direccion, tipo_documento = 'Boleta' } = req.body;
     const id_user = req.usuario.id_user;
     const rolUsuario = obtenerRolNumerico(req.usuario);
 
@@ -56,10 +58,6 @@ async function crearPedido(req, res) {
         });
     }
 
-    if (typeof metodo_pago !== 'string' || metodo_pago.length > 30) {
-        return res.status(400).json({ error: 'Método de pago no válido' });
-    }
-
     const cantidades = new Map();
     for (const item of items) {
         const idProducto = Number(item?.id_producto || item?.producto?.id);
@@ -71,6 +69,8 @@ async function crearPedido(req, res) {
     }
 
     const cliente = await grupoConexiones.connect();
+    const sessionId = crypto.randomUUID();
+    let pedidoCreado;
 
     try {
         await cliente.query('BEGIN');
@@ -121,18 +121,18 @@ async function crearPedido(req, res) {
         const esContratista = rolUsuario === 3;
         const descuento_aplicado = esContratista ? Math.round(subtotal * DESCUENTO_CONTRATISTA) : 0;
         const costo_envio = 0;
-        const total = subtotal - descuento_aplicado + costo_envio;
+        const total = Math.round(subtotal - descuento_aplicado + costo_envio); 
         const numero_orden = `ORD-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
         const resPedido = await cliente.query(
             `INSERT INTO pedido (
                 id_user, id_direccion_envio, numero_orden, fecha_pedido, estado,
                 tipo_documento, subtotal, descuento_aplicado, costo_envio, total
-            ) VALUES ($1, $2, $3, CURRENT_TIMESTAMP, 'En preparación', $4, $5, $6, $7, $8)
+            ) VALUES ($1, $2, $3, CURRENT_TIMESTAMP, 'Pendiente', $4, $5, $6, $7, $8)
             RETURNING *`,
             [id_user, id_direccion_envio, numero_orden, docNormalizado, subtotal, descuento_aplicado, costo_envio, total]
         );
-        const pedidoCreado = resPedido.rows[0];
+        pedidoCreado = resPedido.rows[0];
 
         for (const linea of lineasValidadas) {
             await cliente.query(
@@ -155,17 +155,12 @@ async function crearPedido(req, res) {
         }
 
         await cliente.query(
-            `INSERT INTO pago (id_pedido, metodo_pago, estado_pago, codigo_transaccion, monto)
-             VALUES ($1, $2, 'Aprobado', $3, $4)`,
-            [pedidoCreado.id_pedido, metodo_pago, `TRX-${numero_orden}`, total]
+            `INSERT INTO pago (id_pedido, metodo_pago, estado_pago, codigo_transaccion, monto, session_id)
+             VALUES ($1, 'Webpay', 'Pendiente', $2, $3, $4)`,
+            [pedidoCreado.id_pedido, `TRX-${numero_orden}`, total, sessionId]
         );
 
         await cliente.query('COMMIT');
-
-        return res.status(201).json({
-            mensaje: 'Pedido registrado exitosamente',
-            pedido: pedidoCreado
-        });
     } catch (error) {
         await cliente.query('ROLLBACK');
         console.error('Error al crear pedido:', error.message);
@@ -175,6 +170,26 @@ async function crearPedido(req, res) {
         return res.status(500).json({ error: 'No se pudo procesar el pedido' });
     } finally {
         cliente.release();
+    }
+
+    try {
+        const { url, token } = await webpay.create(
+            pedidoCreado.numero_orden,
+            sessionId,
+            Number(pedidoCreado.total),
+            process.env.WEBPAY_RETURN_URL || 'http://localhost:3000/api/v1/webpay/retorno'
+        );
+        await grupoConexiones.query('UPDATE pago SET token_ws = $1 WHERE id_pedido = $2', [token, pedidoCreado.id_pedido]);
+        return res.status(201).json({
+            mensaje: 'Pedido creado, pendiente de pago',
+            pedido: pedidoCreado,
+            webpay: { url, token }
+        });
+    } catch (error) {
+        console.error('Error al iniciar Webpay:', error.message);
+        await cerrarSinPago(pedidoCreado.id_pedido, 'Rechazado')
+            .catch((e) => console.error('Error al liberar el pedido:', e.message));
+        return res.status(502).json({ error: 'No fue posible iniciar el pago con Webpay. Intenta nuevamente.' });
     }
 }
 
@@ -202,7 +217,12 @@ async function obtenerPedidosConDetalle(whereClause = '', params = []) {
             d.comuna AS dir_comuna,
       pg.metodo_pago,
       pg.estado_pago,
-      pg.codigo_transaccion
+      pg.codigo_transaccion,
+      pg.fecha_pago,
+      pg.codigo_autorizacion,
+      pg.tipo_pago,
+      pg.cuotas,
+      pg.ultimos_digitos
         FROM pedido p
         INNER JOIN users u ON p.id_user = u.id_user
         LEFT JOIN roles r ON u.id_rol = r.id_rol
@@ -321,7 +341,6 @@ async function actualizarEstadoPedido(req, res) {
     try {
         await cliente.query('BEGIN');
 
-        // FOR UPDATE evita que dos cambios simultáneos devuelvan el stock dos veces
         const actual = await cliente.query('SELECT estado FROM pedido WHERE id_pedido = $1 FOR UPDATE', [idPedido]);
         if (actual.rows.length === 0) {
             await cliente.query('ROLLBACK');
@@ -351,6 +370,10 @@ async function actualizarEstadoPedido(req, res) {
             );
         }
 
+        if (estado === 'Cancelado' && estadoActual === 'Pendiente') {
+            await cliente.query("UPDATE pago SET estado_pago = 'Anulado' WHERE id_pedido = $1", [idPedido]);
+        }
+
         await cliente.query('COMMIT');
 
         return res.status(200).json({
@@ -366,7 +389,7 @@ async function actualizarEstadoPedido(req, res) {
     }
 }
 
-async function obtenerReportes(req, res) { try { const rResumen = await grupoConexiones.query("SELECT COUNT(*)::int AS total_pedidos, COALESCE(SUM(CASE WHEN estado <> 'Cancelado' THEN total ELSE 0 END), 0)::numeric AS ventas_totales, COALESCE(AVG(CASE WHEN estado <> 'Cancelado' THEN total END), 0)::numeric AS ticket_promedio, COUNT(*) FILTER (WHERE estado = 'Cancelado')::int AS pedidos_cancelados, COALESCE(SUM(CASE WHEN estado <> 'Cancelado' THEN descuento_aplicado ELSE 0 END), 0)::numeric AS total_descuentos FROM pedido"); const rEstados = await grupoConexiones.query("SELECT estado, COUNT(*)::int AS cantidad, COALESCE(SUM(total), 0)::numeric AS monto FROM pedido GROUP BY estado ORDER BY cantidad DESC"); const rTop = await grupoConexiones.query("SELECT pr.id, pr.codigo, pr.nombre, SUM(dp.cantidad)::int AS unidades_vendidas, COALESCE(SUM(dp.subtotal_linea), 0)::numeric AS ingresos FROM detalle_pedido dp INNER JOIN producto pr ON dp.id_producto = pr.id INNER JOIN pedido p ON dp.id_pedido = p.id_pedido WHERE p.estado <> 'Cancelado' GROUP BY pr.id, pr.codigo, pr.nombre ORDER BY unidades_vendidas DESC LIMIT 5"); const rCrit = await grupoConexiones.query("SELECT COUNT(*)::int AS productos_criticos FROM producto WHERE stock <= stockminimo"); return res.status(200).json({ resumen: { ...rResumen.rows[0], productos_criticos: rCrit.rows[0].productos_criticos }, por_estado: rEstados.rows, productos_mas_vendidos: rTop.rows }); } catch (error) { console.error('Error al generar reportes:', error.message); return res.status(500).json({ error: 'Error interno al generar reportes' }); } }
+async function obtenerReportes(req, res) { try { const rResumen = await grupoConexiones.query("SELECT COUNT(*)::int AS total_pedidos, COALESCE(SUM(CASE WHEN estado NOT IN ('Cancelado', 'Pendiente') THEN total ELSE 0 END), 0)::numeric AS ventas_totales, COALESCE(AVG(CASE WHEN estado NOT IN ('Cancelado', 'Pendiente') THEN total END), 0)::numeric AS ticket_promedio, COUNT(*) FILTER (WHERE estado = 'Cancelado')::int AS pedidos_cancelados, COALESCE(SUM(CASE WHEN estado NOT IN ('Cancelado', 'Pendiente') THEN descuento_aplicado ELSE 0 END), 0)::numeric AS total_descuentos FROM pedido"); const rEstados = await grupoConexiones.query("SELECT estado, COUNT(*)::int AS cantidad, COALESCE(SUM(total), 0)::numeric AS monto FROM pedido GROUP BY estado ORDER BY cantidad DESC"); const rTop = await grupoConexiones.query("SELECT pr.id, pr.codigo, pr.nombre, SUM(dp.cantidad)::int AS unidades_vendidas, COALESCE(SUM(dp.subtotal_linea), 0)::numeric AS ingresos FROM detalle_pedido dp INNER JOIN producto pr ON dp.id_producto = pr.id INNER JOIN pedido p ON dp.id_pedido = p.id_pedido WHERE p.estado NOT IN ('Cancelado', 'Pendiente') GROUP BY pr.id, pr.codigo, pr.nombre ORDER BY unidades_vendidas DESC LIMIT 5"); const rCrit = await grupoConexiones.query("SELECT COUNT(*)::int AS productos_criticos FROM producto WHERE stock <= stockminimo"); return res.status(200).json({ resumen: { ...rResumen.rows[0], productos_criticos: rCrit.rows[0].productos_criticos }, por_estado: rEstados.rows, productos_mas_vendidos: rTop.rows }); } catch (error) { console.error('Error al generar reportes:', error.message); return res.status(500).json({ error: 'Error interno al generar reportes' }); } }
 
 module.exports = {
   obtenerReportes,
