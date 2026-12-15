@@ -86,3 +86,15 @@ La API administra las categorías existentes en la tabla `categoria` de PostgreS
 
 Los endpoints de escritura requieren `Authorization: Bearer <token>`. Los nombres duplicados (ignorando mayúsculas/minúsculas) se rechazan con HTTP 409. Para eliminar una categoría con productos, primero hay que reasignar esos productos a otra categoría.
 
+### Nueva tabla: `mensajes_contacto`
+
+Almacena los mensajes enviados desde el formulario de contacto del frontend a través del endpoint `POST /api/v1/contacto`.
+
+| Columna | Tipo de dato | Restricciones | Descripción |
+| :--- | :--- | :--- | :--- |
+| `id_mensaje` | `SERIAL` | `PRIMARY KEY` | Identificador único autoincremental del mensaje |
+| `nombre` | `VARCHAR(100)` | `NOT NULL` | Nombre de quien envía el mensaje |
+| `correo` | `VARCHAR(150)` | `NOT NULL` | Correo electrónico de contacto |
+| `asunto` | `VARCHAR(150)` | Opcional (`'Consulta general'` por defecto) | Asunto o motivo de la consulta |
+| `mensaje` | `TEXT` | `NOT NULL` | Contenido del mensaje enviado |
+| `fecha_envio` | `TIMESTAMP` | `DEFAULT CURRENT_TIMESTAMP` | Fecha y hora de registro en la base de datos |
