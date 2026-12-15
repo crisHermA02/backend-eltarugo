@@ -377,6 +377,32 @@ const swaggerDocument = {
         errores: [404]
       })
     },
+    '/contacto': {
+      post: operacion('Contacto', 'Enviar mensaje desde el formulario de contacto (público)', {
+        body: objeto(
+          {
+            nombre: texto('Camila Soto'),
+            correo: texto('camila@correo.cl'),
+            asunto: texto('Consulta general'),
+            mensaje: texto('Necesito cotizar cemento')
+          },
+          ['nombre', 'correo', 'mensaje']
+        ),
+        ok: [201, 'Mensaje recibido'],
+        schema: objeto({
+          mensaje: texto('Mensaje recibido correctamente. Te responderemos a la brevedad.'),
+          data: objeto({
+            id_mensaje: entero(1),
+            nombre: texto('Camila Soto'),
+            correo: texto('camila@correo.cl'),
+            asunto: texto('Consulta general'),
+            mensaje: texto('Necesito cotizar cemento'),
+            fecha_envio: { type: 'string', format: 'date-time' }
+          })
+        }),
+        errores: [400]
+      })
+    },
 
     '/medallas/{id_user}': {
       get: operacion('Gamificación y Medallas', 'Listar medallas Pokémon desbloqueadas por usuario', {
