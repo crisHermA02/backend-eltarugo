@@ -5,7 +5,7 @@ const { obtenerDireccionPerfil, guardarDireccionPerfil } = require('../utils/dir
 
 const COLUMNAS_SEGURAS = 'id_user, email, nombre_user, rut_user, telefono_user, fecha_registro, id_rol, activo';
 
-const MAPA_ROLES = { Administrador: 1, Cliente: 2, Contratista: 3, Vendedor: 4 };
+const MAPA_ROLES = { Administrador: 1, Cliente: 2, Contratista: 3, Vendedor: 7 };
 
 const normalizarRol = (valor) => {
   const rol = Object.hasOwn(MAPA_ROLES, valor) ? MAPA_ROLES[valor] : Number(valor);
@@ -19,7 +19,7 @@ async function listarUsuarios(peticion, respuesta) {
     const consultaSql = `
       SELECT ${COLUMNAS_SEGURAS}
       FROM users 
-      WHERE id_rol IN (1, 2, 3, 4) 
+      WHERE id_rol IN (1, 2, 3, 7)
       ORDER BY id_user ASC
     `;
     const resultado = await grupoConexiones.query(consultaSql);

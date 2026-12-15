@@ -24,7 +24,10 @@ SET row_security = off;
 INSERT INTO public.roles VALUES (1, 'Administrador');
 INSERT INTO public.roles VALUES (2, 'Cliente');
 INSERT INTO public.roles VALUES (3, 'Contratista');
-INSERT INTO public.roles VALUES (4, 'Vendedor');
+INSERT INTO public.roles VALUES (4, 'Estudiante');
+INSERT INTO public.roles VALUES (5, 'Docente');
+INSERT INTO public.roles VALUES (6, 'UTP');
+INSERT INTO public.roles VALUES (7, 'Vendedor');
 
 
 --
@@ -34,7 +37,7 @@ INSERT INTO public.roles VALUES (4, 'Vendedor');
 INSERT INTO public.users VALUES (8, 'admin@eltarugo.cl', 'Admin El Tarugo', '$2b$10$U9HCoJle02dGS.7KNNQMS.2fO5h/YSRmjUnkgAD.VQv3RQOJQpo6K', '11.111.111-1', '+56911111111', '2026-12-07', 1, true);
 INSERT INTO public.users VALUES (9, 'cliente@eltarugo.cl', 'Cliente Prueba', '$2b$10$xgPN8nQ7sd4Uw3kkBqOU7uWm564FDpqdVbEb/guH31MzFDMXpLLSy', '22.222.222-2', '+56922222222', '2026-12-07', 2, true);
 INSERT INTO public.users VALUES (10, 'contratista@eltarugo.cl', 'Constructora Norte Ltda', '$2b$10$nBiM0bb4PtvyCY8EgUCPle/zuZS3hMqHvr/M1uWfU8lptsP5vRcPG', '76.333.333-3', '+56933333333', '2026-12-07', 3, true);
-INSERT INTO public.users VALUES (11, 'vendedor@eltarugo.cl', 'Vendedor Mostrador', '$2b$10$n/HDWfXijjtY4mV0BiOVkuK91mkja3xb.78mrsEpxMA.friRBwQB.', '44.444.444-4', '+56944444444', '2026-12-07', 4, true);
+INSERT INTO public.users VALUES (11, 'vendedor@eltarugo.cl', 'Vendedor Mostrador', '$2b$10$n/HDWfXijjtY4mV0BiOVkuK91mkja3xb.78mrsEpxMA.friRBwQB.', '44.444.444-4', '+56944444444', '2026-12-07', 7, true);
 
 --
 -- Data for Name: categoria; Type: TABLE DATA; Schema: public; Owner: -
@@ -86,7 +89,7 @@ SELECT pg_catalog.setval('public.carrito_item_id_carrito_item_seq', 1, false);
 -- Name: categoria_id_categoria_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.categoria_id_categoria_seq', 4, true);
+SELECT pg_catalog.setval('public.categoria_id_categoria_seq', 7, true);
 
 
 --
@@ -128,7 +131,7 @@ SELECT pg_catalog.setval('public.producto_id_seq', 5, true);
 -- Name: roles_id_rol_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.roles_id_rol_seq', 4, true);
+SELECT pg_catalog.setval('public.roles_id_rol_seq', 7, true);
 
 
 --

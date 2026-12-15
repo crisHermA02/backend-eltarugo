@@ -42,7 +42,7 @@ const operacion = (
 
 const SESION = 'cualquier usuario autenticado';
 const ADMIN = 'Administrador (rol 1)';
-const GESTION = 'Administrador o Vendedor (roles 1, 4)';
+const GESTION = 'Administrador o Vendedor (roles 1, 7)';
 const PROPIO = 'el propio usuario o un Administrador';
 
 const credenciales = {
@@ -64,7 +64,7 @@ const swaggerDocument = {
     title: 'API REST — ElTarugoWEB y MpazPro',
     version: '2.0.0',
     description:
-      'API REST unificada en Node.js + Express + PostgreSQL (AWS). Roles: 1 Administrador, 2 Cliente, 3 Contratista, 4 Vendedor / Estudiante, 5 Docente, 6 UTP. El token JWT expira en 2 horas.'
+      'API REST unificada en Node.js + Express + PostgreSQL (AWS). Roles: 1 Administrador, 2 Cliente, 3 Contratista, 4 Estudiante, 5 Docente, 6 UTP (roles 4 a 6 pertenecen a la app Mpaz), 7 Vendedor. El token JWT expira en 2 horas.'
   },
   servers: [
     { url: '/api/v1', description: 'Servidor actual (v1)' },
@@ -89,13 +89,61 @@ const swaggerDocument = {
         activo: booleano(true),
         direccion: { type: 'string', nullable: true, description: 'Incluido en GET /auth/me y GET /usuarios/{id}' }
       }),
-      AjustesUsuario: objeto({
-        daltonismo: texto('NINGUNO'),
-        autismo: booleano(false),
-        miopia: booleano(true),
-        escalaFuente: numero(1.2),
-        lectorVozAlta: booleano(true)
+      UsuarioSesion: {
+        ...objeto({
+          id_user: entero(10),
+          email: texto('camila@mpaz.cl'),
+          nombre_user: texto('Camila Soto'),
+          nombre: texto('Camila Soto'),
+          rut_user: texto('19.333.333-3'),
+          telefono_user: texto('+56933333333'),
+          id_rol: entero(4),
+          rol: entero(4),
+          nombre_rol: texto('Estudiante')
+        }),
+        description: '`nombre` y `rol` (id numérico) se mantienen por compatibilidad: MpazPro los lee del login.'
+      },
+      LoginResponse: objeto({
+        mensaje: texto('Inicio de sesión exitoso'),
+        token: texto('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'),
+        usuario: ref('UsuarioSesion')
       }),
+      AjustesUsuario: {
+        ...objeto({
+          mascota: texto('CUY'),
+          nombreMascota: texto('Bruno'),
+          fiestaSeleccionada: texto('FIESTAS_PATRIAS'),
+          estiloTraje: texto('MASCULINO'),
+          vestirSoloEnFiesta: booleano(true),
+          gorroPuesto: booleano(true),
+          poleraPuesta: booleano(true),
+          zapatosPuestos: booleano(true),
+          lecturaVozAlta: booleano(true),
+          comandosVoz: booleano(true),
+          recordatorioEstudio: booleano(false),
+          escalaTexto: numero(1.0),
+          tema: { type: 'string', enum: ['NORMAL', 'OSCURO', 'CONTRASTE', 'INVERTIDO'], example: 'NORMAL' },
+          filtroColor: {
+            type: 'string',
+            enum: ['SIN_FILTRO', 'ROJO_VERDE', 'AZUL_AMARILLO', 'GRISES'],
+            example: 'SIN_FILTRO'
+          },
+          subtitulosYSenas: booleano(true),
+          avisosVibracionYLuz: booleano(true),
+          colorFondoPersonalizado: { type: 'integer', nullable: true, description: 'Color ARGB' },
+          colorLenguaje: { type: 'integer', nullable: true },
+          colorMatematicas: { type: 'integer', nullable: true },
+          colorHistoria: { type: 'integer', nullable: true },
+          colorCiencias: { type: 'integer', nullable: true },
+          audioAlIngresar: booleano(false),
+          tocaYEscucha: booleano(false),
+          vozEstiloLoquendo: booleano(true),
+          filtroMiopia: booleano(false),
+          filtroAutismo: booleano(false)
+        }),
+        additionalProperties: true,
+        description: 'El backend guarda el JSON tal cual (JSONB). Estos son los campos que envía MpazPro.'
+      },
       ImagenPerfilInput: objeto(
         {
           id_user: entero(10),
@@ -191,14 +239,26 @@ const swaggerDocument = {
         nombre_user: texto('Cliente Prueba'),
         email: texto('cliente@eltarugo.cl'),
         rut_user: texto('22.222.222-2'),
+        telefono_user: texto('+56922222222'),
+        id_rol: entero(2),
+        nombre_rol: texto('Cliente'),
+        dir_alias: texto('Casa'),
+        dir_numero: texto('Santa Adriana 1234'),
+        dir_comuna: texto('San Bernardo'),
         metodo_pago: texto('Transferencia'),
         estado_pago: texto('Aprobado'),
         codigo_transaccion: texto('TRX-ORD-9F3A21BC'),
         items: {
           type: 'array',
           items: objeto({
+            id_detalle: entero(1),
+            id_pedido: entero(1),
             id_producto: entero(1),
+            codigo: texto('MAT001'),
             nombre_producto: texto('Cemento Especial 25 kg'),
+            marca: texto('Melón'),
+            unidad: texto('saco'),
+            imagen: { type: 'string', nullable: true },
             cantidad: entero(2),
             precio_unitario_historico: texto('5490.00'),
             subtotal_linea: texto('10980.00')
@@ -208,7 +268,6 @@ const swaggerDocument = {
     }
   },
   paths: {
-    // ================= AUTENTICACIÓN =================
     '/auth/registro': {
       post: operacion(
         'Autenticación',
@@ -225,6 +284,7 @@ const swaggerDocument = {
             ['nombre_user', 'email', 'contrasena']
           ),
           ok: [201, 'Usuario registrado exitosamente'],
+          schema: objeto({ mensaje: texto('Usuario registrado exitosamente'), usuario: ref('Usuario') }),
           errores: [400, 403, 409]
         }
       )
@@ -233,6 +293,7 @@ const swaggerDocument = {
       post: operacion('Autenticación', 'Iniciar sesión y obtener token JWT', {
         body: objeto(credenciales, ['email', 'contrasena']),
         ok: [200, 'Devuelve token y datos del usuario'],
+        schema: ref('LoginResponse'),
         errores: [400, 401, 403]
       })
     },
@@ -244,9 +305,8 @@ const swaggerDocument = {
       })
     },
 
-    // ================= USUARIOS =================
     '/usuarios': {
-      get: operacion('Usuarios', 'Listar usuarios (roles 1 al 4)', {
+      get: operacion('Usuarios', 'Listar usuarios (roles 1,2,3 y 7)', {
         acceso: ADMIN,
         schema: lista('Usuario')
       }),
@@ -257,6 +317,11 @@ const swaggerDocument = {
           ['nombre_user', 'email', 'rut_user']
         ),
         ok: [201, 'Usuario creado'],
+        schema: objeto({
+          mensaje: texto('Usuario creado exitosamente'),
+          usuario: ref('Usuario'),
+          contrasena_temporal: texto('a1b2c3d4')
+        }),
         errores: [400, 409]
       })
     },
@@ -271,16 +336,16 @@ const swaggerDocument = {
         acceso: PROPIO,
         conId: true,
         body: objeto({ ...datosUsuario, id_rol: entero(3), activo: booleano(true) }),
+        schema: objeto({ mensaje: texto('Usuario actualizado exitosamente'), usuario: ref('Usuario') }),
         errores: [400, 404, 409]
       }),
-      delete: operacion('Usuarios', 'Eliminar usuario sin pedidos asociados', {
+      delete: operacion('Usuarios', 'Eliminar usuario sin pedidos asociados (MpazPro lo usa para que el usuario elimine su propia cuenta)', {
         acceso: PROPIO,
         conId: true,
         errores: [400, 404, 409]
       })
     },
 
-    // ================= AJUSTES DE ACCESIBILIDAD (MPAZPRO) =================
     '/usuarios/{id}/ajustes': {
       get: operacion('Accesibilidad y Perfil', 'Obtener configuración JSONB de accesibilidad del usuario', {
         conId: true,
@@ -294,11 +359,14 @@ const swaggerDocument = {
       })
     },
 
-    // ================= FOTO DE PERFIL BASE64 (MPAZPRO) =================
     '/user-img': {
       post: operacion('Accesibilidad y Perfil', 'Subir o actualizar foto de perfil en Base64 (límite 5 MB)', {
         body: ref('ImagenPerfilInput'),
         ok: [200, 'Imagen guardada'],
+        schema: objeto({
+          mensaje: texto('Imagen guardada'),
+          data: objeto({ id_img: entero(1), id_user: entero(10), updated_at: { type: 'string', format: 'date-time' } })
+        }),
         errores: [400]
       })
     },
@@ -310,7 +378,6 @@ const swaggerDocument = {
       })
     },
 
-    // ================= MEDALLAS Y POKÉAPI (MPAZPRO) =================
     '/medallas/{id_user}': {
       get: operacion('Gamificación y Medallas', 'Listar medallas Pokémon desbloqueadas por usuario', {
         paramCustom: parametroIdUser,
@@ -320,12 +387,12 @@ const swaggerDocument = {
     '/medallas/desbloquear': {
       post: operacion('Gamificación y Medallas', 'Registrar medalla desbloqueada al completar lección (idempotente)', {
         body: ref('MedallaInput'),
-        ok: [201, 'Medalla desbloqueada (200 si ya existía)'],
+        ok: [201, 'Medalla desbloqueada (200 con nueva=false si ya existía)'],
+        schema: objeto({ nueva: booleano(true), medalla: ref('Medalla') }),
         errores: [400]
       })
     },
 
-    // ================= CATEGORÍAS =================
     '/categorias': {
       get: operacion('Categorías', 'Listar categorías con cantidad de productos', { schema: lista('Categoria') }),
       post: operacion('Categorías', 'Crear categoría', {
@@ -349,7 +416,6 @@ const swaggerDocument = {
       })
     },
 
-    // ================= CATÁLOGO =================
     '/productos': {
       get: operacion('Catálogo', 'Listar productos', { schema: lista('Producto') }),
       post: operacion('Catálogo', 'Crear producto (nombre y precio obligatorios)', {
@@ -384,7 +450,6 @@ const swaggerDocument = {
       })
     },
 
-    // ================= PEDIDOS =================
     '/pedidos': {
       post: operacion('Pedidos', 'Crear pedido (descuenta stock, 10% a Contratista; 409 si falta stock)', {
         acceso: `${SESION}; Factura solo Contratista o Administrador`,
@@ -427,6 +492,10 @@ const swaggerDocument = {
             { estado: { type: 'string', enum: ['En preparación', 'Enviado', 'Entregado', 'Cancelado'] } },
             ['estado']
           ),
+          schema: objeto({
+            mensaje: texto('Estado actualizado correctamente'),
+            pedido: objeto({ id_pedido: entero(1), numero_orden: texto('ORD-9F3A21BC'), estado: texto('Enviado') })
+          }),
           errores: [400, 404, 409]
         }
       )

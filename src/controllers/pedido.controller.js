@@ -5,7 +5,6 @@ const ESTADOS_VALIDOS = ['En preparación', 'Enviado', 'Entregado', 'Cancelado']
 
 const DOCUMENTOS_VALIDOS = ['Boleta', 'Factura'];
 
-// Estados a los que se puede pasar desde cada estado actual
 const TRANSICIONES = {
     'Pendiente': ['En preparación', 'Enviado', 'Cancelado'],
     'En preparación': ['Enviado', 'Entregado', 'Cancelado'],
@@ -21,14 +20,14 @@ class ErrorPedido extends Error {
     }
 }
 
-const DESCUENTO_CONTRATISTA = 0.10; // Esto es para el descueto que le dara un 10% a los contratistas
+const DESCUENTO_CONTRATISTA = 0.10;
 
 function obtenerRolNumerico(usuario) {
     const valor = usuario?.id_rol ?? usuario?.rol;
     if (valor === 'Administrador') return 1;
     if (valor === 'Cliente') return 2;
     if (valor === 'Contratista') return 3;
-  if (valor === 'Vendedor') return 4;
+    if (valor === 'Vendedor') return 7;
     return Number(valor);
 }
 
@@ -61,7 +60,6 @@ async function crearPedido(req, res) {
         return res.status(400).json({ error: 'Método de pago no válido' });
     }
 
-    // Si un producto viene en varias líneas, se suman antes de revisar el stock
     const cantidades = new Map();
     for (const item of items) {
         const idProducto = Number(item?.id_producto || item?.producto?.id);
@@ -93,7 +91,6 @@ async function crearPedido(req, res) {
         let subtotal = 0;
         const lineasValidadas = [];
 
-        // Orden fijo de bloqueo para evitar interbloqueos entre pedidos simultáneos
         for (const [idProducto, cantidad] of [...cantidades].sort((a, b) => a[0] - b[0])) {
             const resProd = await cliente.query(
                 'SELECT id, nombre, precioventa, stock FROM producto WHERE id = $1 FOR UPDATE',
@@ -293,8 +290,7 @@ async function obtenerPedidoPorId(req, res) {
         const rolUsuario = obtenerRolNumerico(req.usuario);
         const idAutenticado = Number(req.usuario.id_user);
 
-        // Restricción de acceso: solo el dueño del pedido o un Administrador puede ver el detalle
-        if (rolUsuario !== 1 && rolUsuario !== 4 && Number(pedido.id_user) !== idAutenticado) {
+        if (rolUsuario !== 1 && rolUsuario !== 7 && Number(pedido.id_user) !== idAutenticado) {
             return res.status(403).json({
                 error: 'No tienes permiso para ver el detalle de un pedido de otro usuario'
             });
