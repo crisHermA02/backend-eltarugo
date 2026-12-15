@@ -708,3 +708,16 @@ ALTER TABLE ONLY public.users
 --
 
 CREATE UNIQUE INDEX users_rut_unico ON public.users (rut_user) WHERE rut_user <> 'Sin RUT';
+
+--
+-- Mensajes del formulario de contacto (POST /api/v1/contacto)
+--
+
+CREATE TABLE public.mensajes_contacto (
+    id_mensaje serial PRIMARY KEY,
+    nombre character varying(100) NOT NULL,
+    correo character varying(150) NOT NULL,
+    asunto character varying(150) DEFAULT 'Consulta general',
+    mensaje text NOT NULL,
+    fecha_envio timestamp without time zone DEFAULT CURRENT_TIMESTAMP
+);
