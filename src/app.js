@@ -11,6 +11,7 @@ const swaggerDocument = require('./config/swagger');
 const pedidoRoutes = require('./routes/pedido.routes');
 const rutasCategorias = require('./routes/categoria.routes');
 const ajustesRoutes = require('./routes/ajustes.route');
+const rutasContacto = require('./routes/contacto.routes');
 
 const aplicacion = express();
 
@@ -30,6 +31,7 @@ rutasApi.use('/medallas', rutasMedallas);
 rutasApi.use('/user-img', rutasUserImg);
 rutasApi.use('/pedidos', pedidoRoutes);
 rutasApi.use('/usuarios', ajustesRoutes);
+rutasApi.use('/contacto', rutasContacto);
 
 aplicacion.use('/api/v1', rutasApi);
 aplicacion.use('/api', rutasApi);
