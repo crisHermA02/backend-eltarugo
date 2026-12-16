@@ -6,7 +6,7 @@ API REST desarrollada para gestionar la tienda online y el panel administrativo 
 - https://github.com/crisHermA02/Ferreteria-ElTarugo
 
 ### Tablas implementadas en la base de datos
-<img width="100%" alt="Diagrama_ER_de_El_Tarugo" src="./Modelo_Relacional.jpg" />
+<img width="100%" alt="Diagrama_ER_de_El_Tarugo" src="./Modelo_Relacional.jpeg" />
 
 
 ### Stack tecnológico
