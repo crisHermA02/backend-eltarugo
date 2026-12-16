@@ -22,7 +22,7 @@ La documentación interactiva de todos los endpoints (Autenticación, Usuarios, 
 - **Producción (EC2):** http://54.234.154.115:3000/api-docs/
 - **Local:** http://localhost:3000/api-docs
 
-<img width="1474" height="946" alt="{580CDECD-77DA-46CB-886A-A3DEB67E0BCF}" src="https://github.com/user-attachments/assets/10b88056-c253-4dd9-9f52-9e5ed3e16f52" />
+<img width="100%" alt="Documentacion_Swagger_El_Tarugo" src="./Swagger.png" />
 
 
 ### Estado del proyecto
